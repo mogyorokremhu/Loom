@@ -1,0 +1,32 @@
+{
+	"geode": "6.0.0",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
+	},
+	"id": "mogyorokremhu.loom",
+	"name": "Loom",
+	"version": "v0.1.0",
+	"developer": "mogyorokremhu",
+	"description": "Macro bot for Geometry Dash: record, replay, TPS bypass, frame stepper, clickbot, editor and more.",
+	"repository": "https://github.com/mogyorokremhu/loom",
+	"resources": {
+		"sprites": ["resources/*.png"]
+	},
+	"settings": {
+		"key-menu":      { "type": "keybind", "name": "Open Loom menu",       "default": ["Ctrl+L"] },
+		"key-record":    { "type": "keybind", "name": "Toggle recording",     "default": ["B"], "category": "gameplay" },
+		"key-replay":    { "type": "keybind", "name": "Toggle replaying",     "default": ["N"], "category": "gameplay" },
+		"key-stepper":   { "type": "keybind", "name": "Toggle frame stepper", "default": ["V"], "category": "gameplay" },
+		"key-step":      { "type": "keybind", "name": "Advance one frame",    "default": ["C"], "category": "gameplay" },
+		"key-noclip":    { "type": "keybind", "name": "Toggle noclip",        "default": ["Ctrl+N"], "category": "gameplay" },
+		"show-label":    { "type": "bool",  "name": "Status label",        "description": "Show recording / replaying info while playing.", "default": true },
+		"autosave":      { "type": "bool",  "name": "Autosave on completion", "description": "Save the macro to the `autosave` folder when a recorded level is completed.", "default": true },
+		"click-volume":  { "type": "float", "name": "Clickbot volume", "default": 1.0, "min": 0.0, "max": 2.0, "control": { "slider": true } },
+		"ffmpeg-path":   { "type": "string", "name": "ffmpeg executable", "description": "Path to ffmpeg used by the renderer. Leave as `ffmpeg` if it is on your PATH.", "default": "ffmpeg" },
+		"render-fps":    { "type": "int",   "name": "Render FPS", "default": 60, "min": 15, "max": 240 },
+		"render-crf":    { "type": "int",   "name": "Render quality (CRF)", "description": "Lower is better quality and a bigger file.", "default": 18, "min": 0, "max": 40 }
+	}
+}
