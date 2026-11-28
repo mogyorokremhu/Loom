@@ -76,7 +76,7 @@ protected:
     float contentLeft() const { return TAB_W + 28.f; }
 
     void addToggle(char const* label, float y, bool value, geode::Function<void(bool)> cb) {
-        auto* t = CCMenuItemExt::createTogglerWithStandardSprites(0.6f, [cb = std::move(cb)](CCMenuItemToggler* tg) {
+        auto* t = CCMenuItemExt::createTogglerWithStandardSprites(0.6f, [cb = std::move(cb)](CCMenuItemToggler* tg) mutable {
             cb(!tg->isToggled()); // callback fires before the state flips
             Loom::get().persist();
         });
@@ -100,7 +100,7 @@ protected:
         auto* in = TextInput::create(64.f, "0", "bigFont.fnt");
         in->setCommonFilter(filter);
         in->setString(value);
-        in->setCallback([cb = std::move(cb)](std::string const& v) {
+        in->setCallback([cb = std::move(cb)](std::string const& v) mutable {
             cb(v);
             Loom::get().persist();
         });
