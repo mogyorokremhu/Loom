@@ -112,11 +112,11 @@ class $modify(LoomPlayLayer, PlayLayer) {
         L.stepRequested = false;
 
         auto* label = CCLabelBMFont::create("", "bigFont.fnt");
-        label->setScale(0.35f);
+        label->setScale(0.3f);
         label->setOpacity(160);
         label->setAnchorPoint({0.f, 1.f});
         auto win = CCDirector::get()->getWinSize();
-        label->setPosition({6.f, win.height - 4.f});
+        label->setPosition({6.f, win.height - 26.f}); // below the progress bar
         label->setZOrder(1000);
         m_uiLayer->addChild(label);
         m_fields->label = label;

@@ -20,7 +20,8 @@ namespace {
     // (each created by `makeRow`, top to bottom).
     ScrollLayer* makeScroll(CCNode* parent, CCSize size, CCPoint pos, std::vector<CCNode*> const& rows, float rowH) {
         auto* scroll = ScrollLayer::create(size);
-        scroll->setPosition(pos);
+        // ScrollLayer is anchored at its centre, so `pos` is the bottom-left corner.
+        scroll->setPosition({pos.x + size.width / 2.f, pos.y + size.height / 2.f});
         float total = std::max(size.height, rowH * static_cast<float>(rows.size()));
         scroll->m_contentLayer->setContentSize({size.width, total});
         for (size_t i = 0; i < rows.size(); ++i) {
