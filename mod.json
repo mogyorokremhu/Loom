@@ -8,25 +8,240 @@
 	},
 	"id": "mogyorokremhu.loom",
 	"name": "Loom",
-	"version": "v0.1.1",
+	"version": "v0.2.0",
 	"developer": "mogyorokremhu",
 	"description": "Macro bot for Geometry Dash: record, replay, TPS bypass, frame stepper, clickbot, editor and more.",
 	"repository": "https://github.com/mogyorokremhu/loom",
 	"resources": {
-		"sprites": ["resources/*.png"]
+		"sprites": [
+			"resources/*.png"
+		]
 	},
 	"settings": {
-		"key-menu":      { "type": "keybind", "name": "Open Loom menu",       "default": ["Ctrl+L"] },
-		"key-record":    { "type": "keybind", "name": "Toggle recording",     "default": ["B"], "category": "gameplay" },
-		"key-replay":    { "type": "keybind", "name": "Toggle replaying",     "default": ["N"], "category": "gameplay" },
-		"key-stepper":   { "type": "keybind", "name": "Toggle frame stepper", "default": ["V"], "category": "gameplay" },
-		"key-step":      { "type": "keybind", "name": "Advance one frame",    "default": ["C"], "category": "gameplay" },
-		"key-noclip":    { "type": "keybind", "name": "Toggle noclip",        "default": ["Ctrl+N"], "category": "gameplay" },
-		"show-label":    { "type": "bool",  "name": "Status label",        "description": "Show recording / replaying info while playing.", "default": true },
-		"autosave":      { "type": "bool",  "name": "Autosave on completion", "description": "Save the macro to the `autosave` folder when a recorded level is completed.", "default": true },
-		"click-volume":  { "type": "float", "name": "Clickbot volume", "default": 1.0, "min": 0.0, "max": 2.0, "control": { "slider": true } },
-		"ffmpeg-path":   { "type": "string", "name": "ffmpeg executable", "description": "Path to ffmpeg used by the renderer. Leave as `ffmpeg` if it is on your PATH.", "default": "ffmpeg" },
-		"render-fps":    { "type": "int",   "name": "Render FPS", "default": 60, "min": 15, "max": 240 },
-		"render-crf":    { "type": "int",   "name": "Render quality (CRF)", "description": "Lower is better quality and a bigger file.", "default": 18, "min": 0, "max": 40 }
+		"key-menu": {
+			"type": "keybind",
+			"name": "Open Loom menu",
+			"default": [
+				"Ctrl+L"
+			],
+			"category": "universal"
+		},
+		"key-cloud": {
+			"type": "keybind",
+			"name": "Open cloud browser",
+			"default": [],
+			"category": "universal"
+		},
+		"key-editor": {
+			"type": "keybind",
+			"name": "Open macro editor",
+			"default": [],
+			"category": "universal"
+		},
+		"key-enable": {
+			"type": "keybind",
+			"name": "Enable / disable Loom",
+			"default": [
+				"Ctrl+Shift+L"
+			],
+			"category": "universal",
+			"description": "Master switch. While disabled every Loom feature is bypassed."
+		},
+		"key-record-toggle": {
+			"type": "keybind",
+			"name": "Toggle recording",
+			"default": [
+				"B"
+			],
+			"category": "gameplay"
+		},
+		"key-record-start": {
+			"type": "keybind",
+			"name": "Start recording",
+			"default": [],
+			"category": "gameplay"
+		},
+		"key-record-stop": {
+			"type": "keybind",
+			"name": "Stop recording",
+			"default": [],
+			"category": "gameplay"
+		},
+		"key-replay-toggle": {
+			"type": "keybind",
+			"name": "Toggle replaying",
+			"default": [
+				"N"
+			],
+			"category": "gameplay"
+		},
+		"key-replay-start": {
+			"type": "keybind",
+			"name": "Start replaying",
+			"default": [],
+			"category": "gameplay"
+		},
+		"key-replay-stop": {
+			"type": "keybind",
+			"name": "Stop replaying",
+			"default": [],
+			"category": "gameplay"
+		},
+		"key-stop": {
+			"type": "keybind",
+			"name": "Stop recording / replaying",
+			"default": [],
+			"category": "gameplay"
+		},
+		"key-save": {
+			"type": "keybind",
+			"name": "Quick save macro",
+			"default": [
+				"Ctrl+S"
+			],
+			"description": "Saves the current macro with an automatic name."
+		},
+		"key-load": {
+			"type": "keybind",
+			"name": "Quick load macro",
+			"default": [
+				"Ctrl+O"
+			],
+			"description": "Loads the most recently saved macro."
+		},
+		"key-clear": {
+			"type": "keybind",
+			"name": "Clear macro",
+			"default": [],
+			"category": "gameplay"
+		},
+		"key-render": {
+			"type": "keybind",
+			"name": "Render macro",
+			"default": [
+				"Ctrl+R"
+			]
+		},
+		"key-stepper": {
+			"type": "keybind",
+			"name": "Toggle frame stepper",
+			"default": [
+				"V"
+			],
+			"category": "gameplay"
+		},
+		"key-step": {
+			"type": "keybind",
+			"name": "Advance one frame",
+			"default": [
+				"C"
+			],
+			"category": "gameplay"
+		},
+		"key-tps": {
+			"type": "keybind",
+			"name": "Toggle TPS bypass",
+			"default": [],
+			"category": "gameplay"
+		},
+		"key-speed": {
+			"type": "keybind",
+			"name": "Toggle speedhack",
+			"default": [],
+			"category": "gameplay"
+		},
+		"key-noclip": {
+			"type": "keybind",
+			"name": "Toggle noclip",
+			"default": [
+				"Ctrl+N"
+			],
+			"category": "gameplay"
+		},
+		"key-safemode": {
+			"type": "keybind",
+			"name": "Toggle safe mode",
+			"default": [],
+			"category": "gameplay"
+		},
+		"key-hitboxes": {
+			"type": "keybind",
+			"name": "Toggle hitboxes",
+			"default": [],
+			"category": "gameplay"
+		},
+		"key-clickbot": {
+			"type": "keybind",
+			"name": "Toggle clickbot",
+			"default": [],
+			"category": "gameplay"
+		},
+		"key-autoclicker": {
+			"type": "keybind",
+			"name": "Toggle autoclicker",
+			"default": [],
+			"category": "gameplay"
+		},
+		"show-label": {
+			"type": "bool",
+			"name": "Status label",
+			"description": "Show recording / replaying info while playing.",
+			"default": true
+		},
+		"autosave": {
+			"type": "bool",
+			"name": "Autosave on completion",
+			"description": "Save the macro to the `autosave` folder when a recorded level is completed.",
+			"default": true
+		},
+		"click-volume": {
+			"type": "float",
+			"name": "Clickbot volume",
+			"default": 1.0,
+			"min": 0.0,
+			"max": 2.0,
+			"control": {
+				"slider": true
+			}
+		},
+		"ffmpeg-path": {
+			"type": "string",
+			"name": "ffmpeg executable",
+			"description": "Path to ffmpeg used by the renderer. Leave as `ffmpeg` if it is on your PATH.",
+			"default": "ffmpeg"
+		},
+		"render-fps": {
+			"type": "int",
+			"name": "Render FPS",
+			"default": 60,
+			"min": 15,
+			"max": 240
+		},
+		"render-crf": {
+			"type": "int",
+			"name": "Render quality (CRF)",
+			"description": "Lower is better quality and a bigger file.",
+			"default": 18,
+			"min": 0,
+			"max": 40
+		},
+		"render-audio": {
+			"type": "bool",
+			"name": "Add level audio to renders",
+			"description": "Muxes the level's song into the video after rendering (needs ffmpeg).",
+			"default": true
+		},
+		"cloud-url": {
+			"type": "string",
+			"name": "Cloud server URL",
+			"description": "Base URL of a Loom cloud server (see server/README.md in the repository).",
+			"default": ""
+		},
+		"cloud-token": {
+			"type": "string",
+			"name": "Cloud token",
+			"description": "Filled in automatically on your first upload. Whitelisted users paste the token they were given here.",
+			"default": ""
+		}
 	}
 }

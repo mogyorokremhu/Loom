@@ -9,10 +9,9 @@
   Record your inputs, replay them frame-perfectly, render them to video.
 </p>
 
-> **Status: early / untested.** Loom was written against the Geode v6 SDK and the
-> 2.2091 bindings but has **not been compiled or run in-game yet**. Expect to fix
-> compile errors and tune the physics hooks (see [Known risks](#known-risks)).
-> Issues and PRs are welcome.
+> **Status: early.** Loom builds on Windows, macOS and Android through CI. The core (record,
+> replay, menu) has been played in-game; newer features such as cloud, render audio and the
+> reworked safe mode are new in v0.2.0 and less tested. See [Known risks](#known-risks).
 
 ## Features
 
@@ -24,32 +23,40 @@
 | **Frame stepper** | Pause the simulation and advance one physics step at a time. |
 | **Frame fixes** | Stores player position / rotation / Y velocity at every click and restores it on replay to correct drift. |
 | **Practice fix** | Saves extra player state (rotation, velocities) with each checkpoint. |
-| **Noclip + Safe mode** | Noclip with a death counter. Safe mode stops progress from being saved when cheats were used. |
+| **Noclip + Safe mode** | Noclip with a death counter. Safe mode blocks stars, orbs, diamonds, completion and percentages whenever a level was finished with cheats (macro replay, noclip, TPS / speed changes, autoclicker, frame stepper). |
 | **Hitboxes** | Toggle the game's hitbox display. |
 | **Autoclicker** | Hold / release by frame count, per player. |
 | **Clickbot** | Plays random click / release sounds from your own sound packs. |
 | **Macro editor** | Browse actions, delete single actions, cut after a frame, shift every frame, drop frame fixes. |
 | **Save / Load** | Compact binary `.loom` files in the mod's `macros` folder, plus optional autosave on completion. |
-| **Renderer** | Replays a macro at a fixed timestep and pipes frames to `ffmpeg` (H.264 mp4). Desktop only. |
+| **Renderer** | Replays a macro at a fixed timestep and pipes frames to `ffmpeg` (H.264 mp4), then adds the level's song. Desktop only. |
+| **Cloud** | Upload your macro, browse and download other people's macros by level ID. Macros from whitelisted users are automatically featured. Needs a [Loom cloud server](server/README.md). |
+| **Keybinds** | Every action can be bound in the mod settings (Macro tab → Keybinds). |
 
 ### Not implemented (yet)
 
-Trajectory preview, RNG seed control, audio muxing in the renderer, `.gdr` import /
-export, and a lock-delta option. PRs welcome.
+Trajectory preview, RNG seed control, `.gdr` import / export, lock-delta, song triggers and
+start positions in render audio. PRs welcome.
 
 ## Usage
 
 * Open the menu with **Ctrl+L**, the Loom button on the pause screen, or the button on the main menu.
-* Defaults (all rebindable in the mod's settings):
+* Every action has a keybind setting, so you can rebind or clear any of them in Loom's settings
+  (Macro tab → Keybinds, or the Geode mod page). Defaults:
 
 | Key | Action |
 | --- | --- |
 | `Ctrl+L` | Open menu |
-| `B` | Start / stop recording |
-| `N` | Start / stop replaying |
-| `V` | Toggle frame stepper |
-| `C` | Advance one frame |
+| `Ctrl+Shift+L` | Enable / disable Loom (master switch) |
+| `B` / `N` | Toggle recording / replaying |
+| `Ctrl+S` / `Ctrl+O` | Quick save / quick load (most recent) |
+| `Ctrl+R` | Render the loaded macro |
+| `V` / `C` | Toggle frame stepper / advance one frame |
 | `Ctrl+N` | Toggle noclip |
+
+Unbound by default (set them if you want them): start / stop recording, start / stop replaying,
+stop everything, clear macro, cloud, editor, TPS bypass, speedhack, safe mode, hitboxes,
+clickbot, autoclicker.
 
 **Recording:** open a level, press `B`, play. Die or load a checkpoint and the macro
 rewinds to that point. Finish the level or press `B` again to stop, then save it from
@@ -62,7 +69,11 @@ inside the mod's save directory, then enable Clickbot.
 
 **Rendering:** install [ffmpeg](https://ffmpeg.org), set its path in the mod settings if it
 is not on your `PATH`, open the level, load the macro, press Macro → Render, then resume
-the game. Output goes to the `renders` folder.
+the game. Output goes to the `renders` folder. The level's song is added when the render ends (turn this off with
+`Add level audio to renders`); it needs the song file to be downloaded.
+
+**Cloud:** run your own [server](server/README.md), put its URL in the settings, then use Macro → Cloud.
+Your first upload registers your player name. Featured macros need a whitelisted account.
 
 ## Building
 
@@ -85,7 +96,9 @@ src/Loom.hpp        shared types and the Loom engine class
 src/Macro.cpp       macro data and the .loom file format
 src/Engine.cpp      record / replay logic, autoclicker, clickbot, persistence
 src/Hooks.cpp       game hooks (physics loop, PlayLayer, checkpoints, keybinds)
-src/Renderer.cpp    ffmpeg video renderer
+src/Renderer.cpp    ffmpeg video renderer + audio mux
+src/Cloud.cpp       cloud client
+server/             reference cloud server (Cloudflare Worker)
 src/ui/             menu, save/load popup, macro editor
 ```
 
@@ -98,6 +111,8 @@ need adjustment:
   count differently in 2.2091, physics will not match the requested TPS.
 * **Input timing**: actions are keyed to `m_gameState.m_currentProgress` and replayed at the
   start of `processCommands`. Check that recorded and replayed clicks land on the same step.
+* **Safe mode** blocks rewards through the stats manager. Mods that read completion some other way
+  (cheat indicators, for example) may still report differently.
 * **Hitboxes** toggles `m_isDebugDrawEnabled` directly.
 * **Renderer** relies on `CCRenderTexture::newCCImage`.
 

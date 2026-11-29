@@ -1,6 +1,7 @@
 #include "Loom.hpp"
 
 #include <Geode/modify/CCScheduler.hpp>
+#include <Geode/modify/GameStatsManager.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/GJGameLevel.hpp>
 #include <Geode/modify/MenuLayer.hpp>
@@ -16,7 +17,7 @@ class $modify(LoomScheduler, CCScheduler) {
     void update(float dt) {
         auto& L = Loom::get();
         if (renderer::active()) dt = renderer::dt();
-        else if (L.speedEnabled && PlayLayer::get()) dt *= L.effectiveSpeed();
+        else if (L.speedActive() && PlayLayer::get()) dt *= L.effectiveSpeed();
         CCScheduler::update(dt);
     }
 };
@@ -31,7 +32,7 @@ class $modify(LoomBaseLayer, GJBaseGameLayer) {
 
     double getModifiedDelta(float dt) {
         auto& L = Loom::get();
-        if (!L.tpsEnabled || !this->isLoomLayer()) return GJBaseGameLayer::getModifiedDelta(dt);
+        if (!L.tpsActive() || !this->isLoomLayer()) return GJBaseGameLayer::getModifiedDelta(dt);
 
         double timeWarp = std::min<double>(m_gameState.m_timeWarp, 1.0);
         double step = 1.0 / L.effectiveTps() * timeWarp;
@@ -44,7 +45,7 @@ class $modify(LoomBaseLayer, GJBaseGameLayer) {
 
     void update(float dt) {
         auto& L = Loom::get();
-        if (L.frameStepper && this->isLoomLayer()) {
+        if (L.enabled && L.frameStepper && this->isLoomLayer()) {
             if (!L.stepRequested) return;
             L.stepRequested = false;
             m_extraDelta = 0.0;
@@ -55,12 +56,13 @@ class $modify(LoomBaseLayer, GJBaseGameLayer) {
 
     void processCommands(float dt, bool isHalfTick, bool isLastTick) {
         auto& L = Loom::get();
-        if (!this->isLoomLayer() || !m_started) {
+        if (!L.enabled || !this->isLoomLayer() || !m_started) {
             GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
             return;
         }
         L.frame = m_gameState.m_currentProgress;
         L.inStep = true;
+        if (L.cheating()) L.completedWithCheats = true; // sticky for this attempt
         if (L.state == State::Replaying) L.runReplay(this);
         if (L.autoclicker && L.state != State::Replaying) L.runAutoclicker(this);
         GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
@@ -69,7 +71,7 @@ class $modify(LoomBaseLayer, GJBaseGameLayer) {
 
     void handleButton(bool down, int button, bool isPlayer1) {
         auto& L = Loom::get();
-        if (this->isLoomLayer()) {
+        if (L.enabled && this->isLoomLayer()) {
             bool fromReplay = L.inStep && L.state == State::Replaying;
             // While replaying, real inputs are dropped (replayed ones arrive inside a step).
             if (L.state == State::Replaying && L.ignoreInput && !fromReplay) return;
@@ -134,10 +136,10 @@ class $modify(LoomPlayLayer, PlayLayer) {
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
         auto& L = Loom::get();
-        if (L.hitboxes && !m_isDebugDrawEnabled) {
+        if (L.enabled && L.hitboxes && !m_isDebugDrawEnabled) {
             m_isDebugDrawEnabled = true;
             this->updateDebugDraw();
-        } else if (!L.hitboxes && m_isDebugDrawEnabled && m_debugDrawNode) {
+        } else if (!(L.enabled && L.hitboxes) && m_isDebugDrawEnabled && m_debugDrawNode) {
             // only turn it back off if we turned it on
             m_isDebugDrawEnabled = false;
             m_debugDrawNode->clear();
@@ -164,7 +166,7 @@ class $modify(LoomPlayLayer, PlayLayer) {
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
         auto& L = Loom::get();
-        if (L.noclip && object != m_anticheatSpike) {
+        if (L.enabled && L.noclip && object != m_anticheatSpike) {
             ++L.noclipDeaths;
             return;
         }
@@ -230,8 +232,29 @@ class $modify(LoomPlayLayer, PlayLayer) {
 class $modify(LoomLevel, GJGameLevel) {
     void savePercentage(int percent, bool isPracticeMode, int clicks, int attempts, bool isChkValid) {
         auto& L = Loom::get();
-        if (L.safeMode && L.cheating()) return;
+        if (L.enabled && L.safeMode && L.cheating()) return;
         GJGameLevel::savePercentage(percent, isPracticeMode, clicks, attempts, isChkValid);
+    }
+};
+
+// Stars, orbs, diamonds and the "completed" flag are all awarded through the
+// stats manager, so safe mode has to stop them there as well.
+class $modify(LoomStats, GameStatsManager) {
+    void completedLevel(GJGameLevel* level) {
+        if (Loom::get().blockRewards()) return;
+        GameStatsManager::completedLevel(level);
+    }
+    void completedStarLevel(GJGameLevel* level) {
+        if (Loom::get().blockRewards()) return;
+        GameStatsManager::completedStarLevel(level);
+    }
+    void completedDemonLevel(GJGameLevel* level) {
+        if (Loom::get().blockRewards()) return;
+        GameStatsManager::completedDemonLevel(level);
+    }
+    void incrementStat(char const* key, int amount) {
+        if (Loom::get().blockRewards()) return;
+        GameStatsManager::incrementStat(key, amount);
     }
 };
 
@@ -290,14 +313,50 @@ $on_mod(Loaded) {
             if (down && !repeat) fn();
         }).leak();
     };
+    auto flip = [](bool Loom::*field, char const* name, bool persist = true) {
+        return [field, name, persist] {
+            auto& L = Loom::get();
+            L.*field = !(L.*field);
+            if (persist) L.persist();
+            L.notify(fmt::format("{} {}", name, L.*field ? "on" : "off"));
+        };
+    };
+    auto inLevel = [](auto fn) {
+        return [fn] {
+            if (PlayLayer::get()) fn();
+            else Loom::get().notify("Open a level first", false);
+        };
+    };
 
+    // General
     bind("key-menu", [] { openMenu(); });
-    bind("key-record", [] {
-        if (PlayLayer::get()) Loom::get().toggleRecording();
+    bind("key-cloud", [] { openCloud(); });
+    bind("key-editor", [] { openEditor(); });
+    bind("key-enable", flip(&Loom::enabled, "Loom"));
+
+    // Recording
+    bind("key-record-toggle", inLevel([] { Loom::get().toggleRecording(); }));
+    bind("key-record-start", inLevel([] { if (Loom::get().state != State::Recording) Loom::get().startRecording(); }));
+    bind("key-record-stop", [] { if (Loom::get().state == State::Recording) Loom::get().stop(); });
+
+    // Replaying
+    bind("key-replay-toggle", inLevel([] { Loom::get().toggleReplaying(); }));
+    bind("key-replay-start", inLevel([] { if (Loom::get().state != State::Replaying) Loom::get().startReplaying(); }));
+    bind("key-replay-stop", [] { if (Loom::get().state == State::Replaying) Loom::get().stop(); });
+    bind("key-stop", [] { Loom::get().stop(); });
+
+    // Macro files
+    bind("key-save", [] { Loom::get().quickSave(); });
+    bind("key-load", [] { Loom::get().quickLoad(); });
+    bind("key-clear", [] {
+        auto& L = Loom::get();
+        L.macro.clear();
+        L.replayIdx = 0;
+        L.notify("Macro cleared");
     });
-    bind("key-replay", [] {
-        if (PlayLayer::get()) Loom::get().toggleReplaying();
-    });
+    bind("key-render", [] { Loom::get().startRender(); });
+
+    // Speed
     bind("key-stepper", [] {
         auto& L = Loom::get();
         L.frameStepper = !L.frameStepper;
@@ -308,10 +367,19 @@ $on_mod(Loaded) {
         auto& L = Loom::get();
         if (L.frameStepper) L.stepRequested = true;
     });
-    bind("key-noclip", [] {
+    bind("key-tps", flip(&Loom::tpsEnabled, "TPS bypass"));
+    bind("key-speed", [] {
         auto& L = Loom::get();
-        L.noclip = !L.noclip;
+        L.speedEnabled = !L.speedEnabled;
         L.persist();
-        L.notify(L.noclip ? "Noclip on" : "Noclip off");
+        L.applySpeedToAudio();
+        L.notify(L.speedEnabled ? "Speedhack on" : "Speedhack off");
     });
+
+    // Hacks
+    bind("key-noclip", flip(&Loom::noclip, "Noclip"));
+    bind("key-safemode", flip(&Loom::safeMode, "Safe mode"));
+    bind("key-hitboxes", flip(&Loom::hitboxes, "Hitboxes"));
+    bind("key-clickbot", flip(&Loom::clickbot, "Clickbot"));
+    bind("key-autoclicker", flip(&Loom::autoclicker, "Autoclicker"));
 }

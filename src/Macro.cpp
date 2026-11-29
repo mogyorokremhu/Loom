@@ -72,7 +72,7 @@ namespace loom {
         return static_cast<size_t>(it - actions.begin());
     }
 
-    Result<> Macro::save(fs::path const& path) const {
+    std::vector<uint8_t> Macro::serialize() const {
         Writer w;
         w.buf.insert(w.buf.end(), MAGIC, MAGIC + 4);
         w.put<uint16_t>(VERSION);
@@ -96,11 +96,16 @@ namespace loom {
             if (f.hasP2) w.fix(f.p2);
         }
 
+        return std::move(w.buf);
+    }
+
+    Result<> Macro::save(fs::path const& path) const {
+        auto bytes = this->serialize();
         std::error_code ec;
         fs::create_directories(path.parent_path(), ec);
         std::ofstream out(path, std::ios::binary | std::ios::trunc);
         if (!out) return Err("Could not open file for writing");
-        out.write(reinterpret_cast<char const*>(w.buf.data()), static_cast<std::streamsize>(w.buf.size()));
+        out.write(reinterpret_cast<char const*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
         if (!out) return Err("Failed to write file");
         return Ok();
     }
@@ -109,6 +114,10 @@ namespace loom {
         std::ifstream in(path, std::ios::binary);
         if (!in) return Err("Could not open file");
         std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        return Macro::deserialize(data);
+    }
+
+    Result<Macro> Macro::deserialize(std::vector<uint8_t> const& data) {
         if (data.size() < 6 || std::memcmp(data.data(), MAGIC, 4) != 0) return Err("Not a Loom macro");
 
         Reader r{data, 4};

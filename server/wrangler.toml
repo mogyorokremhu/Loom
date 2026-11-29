@@ -1,0 +1,9 @@
+name = "loom-cloud"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# Create the namespace with `npx wrangler kv namespace create LOOM`
+# and paste the returned id here.
+[[kv_namespaces]]
+binding = "LOOM"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

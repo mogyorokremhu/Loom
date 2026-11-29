@@ -1,6 +1,7 @@
 #include "../Loom.hpp"
 #include "MacroPopups.hpp"
 #include <Geode/ui/Popup.hpp>
+#include <Geode/ui/GeodeUI.hpp>
 #include <Geode/ui/TextInput.hpp>
 #include <cstdlib>
 #include <optional>
@@ -143,7 +144,7 @@ protected:
             b->setPosition({x, y});
             m_menu->addChild(b);
         };
-        float y1 = H - 88.f, y2 = H - 128.f, y3 = H - 168.f;
+        float y1 = H - 88.f, y2 = H - 126.f, y3 = H - 164.f, y4 = H - 202.f;
         mk("Record", x0, y1, [](auto) {
             if (!PlayLayer::get()) return Loom::get().notify("Open a level first", false);
             Loom::get().toggleRecording();
@@ -169,21 +170,13 @@ protected:
 #ifdef GEODE_IS_DESKTOP
         mk("Render", x0 + 110.f, y3, [this](auto) { this->startRender(); }, "GJ_button_02.png");
 #endif
+        mk("Cloud", x0, y4, [](auto) { openCloud(); }, "GJ_button_02.png");
+        mk("Keybinds", x0 + 110.f, y4, [](auto) { openSettingsPopup(Mod::get()); });
         (void) L;
     }
 
     void startRender() {
-        auto& L = Loom::get();
-        auto* pl = PlayLayer::get();
-        if (!pl) return L.notify("Open the level the macro was made for first", false);
-        if (L.macro.empty()) return L.notify("Load a macro first", false);
-        if (renderer::active()) return L.notify("Already rendering", false);
-        std::string name = fmt::format("{}_{}", L.macro.levelId, L.macro.name);
-        if (!renderer::start(name)) return;
-        L.startReplaying();
-        this->onClose(nullptr);
-        pl->resetLevelFromStart();
-        L.notify("Resume the game to start rendering");
+        if (Loom::get().startRender()) this->onClose(nullptr);
     }
 
     void buildSpeed() {
@@ -217,15 +210,17 @@ protected:
     void buildHacks() {
         addSectionTitle("Hacks");
         auto& L = Loom::get();
-        float y = H - 90.f;
+        float y = H - 84.f;
+        addToggle("Loom enabled", y, L.enabled, [](bool v) { Loom::get().enabled = v; });
+        y -= 28.f;
         addToggle("Noclip", y, L.noclip, [](bool v) { Loom::get().noclip = v; });
-        y -= 30.f;
-        addToggle("Safe mode (no progress with cheats)", y, L.safeMode, [](bool v) { Loom::get().safeMode = v; });
-        y -= 30.f;
+        y -= 28.f;
+        addToggle("Safe mode (no rewards with cheats)", y, L.safeMode, [](bool v) { Loom::get().safeMode = v; });
+        y -= 28.f;
         addToggle("Show hitboxes", y, L.hitboxes, [](bool v) { Loom::get().hitboxes = v; });
-        y -= 30.f;
+        y -= 28.f;
         addToggle("Practice fix", y, L.practiceFix, [](bool v) { Loom::get().practiceFix = v; });
-        y -= 30.f;
+        y -= 28.f;
         addToggle("Frame fixes (record player state)", y, L.frameFixes, [](bool v) { Loom::get().frameFixes = v; });
     }
 

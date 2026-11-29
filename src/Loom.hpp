@@ -1,6 +1,7 @@
 #pragma once
 #include <Geode/Geode.hpp>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -48,6 +49,8 @@ namespace loom {
         // Index of the first action with frame >= `frame`.
         size_t indexAt(uint32_t frame) const;
 
+        std::vector<uint8_t> serialize() const;
+        static Result<Macro> deserialize(std::vector<uint8_t> const& data);
         Result<> save(fs::path const& path) const;
         static Result<Macro> load(fs::path const& path);
     };
@@ -90,13 +93,19 @@ namespace loom {
         bool acP1 = true;
         bool acP2 = false;
         bool ignoreInput = true; // block real inputs while replaying
+        bool enabled = true;     // master switch: when off every Loom feature is bypassed
 
         void restore();
         void persist() const;
 
         float effectiveTps() const;
         float effectiveSpeed() const;
+        bool tpsActive() const;
+        bool speedActive() const;
         bool cheating() const;
+        // True once a level was completed with cheats and Safe mode is on:
+        // all rewards (stars, orbs, completion, percentages) are blocked.
+        bool blockRewards() const;
 
         void startRecording();
         void startReplaying();
@@ -113,6 +122,9 @@ namespace loom {
         void playClick(bool down);
         void applySpeedToAudio();
         void autosave();
+        bool quickSave();
+        bool quickLoad();
+        bool startRender();  // renders the loaded macro in the current level
 
         std::string statusText() const;
         void notify(std::string const& text, bool good = true) const;
@@ -121,6 +133,23 @@ namespace loom {
         uint32_t m_acCounter = 0;
         bool m_acDown[2] = {false, false};
     };
+
+    // Cloud (Cloud.cpp): talks to a Loom cloud server, see server/README.md
+    namespace cloud {
+        struct Entry {
+            std::string id, name, author, levelName;
+            uint32_t levelId = 0, frames = 0;
+            float tps = 240.f;
+            bool featured = false;
+            int downloads = 0;
+        };
+        std::string baseUrl();
+        bool configured();
+        void list(uint32_t levelId, std::function<void(Result<std::vector<Entry>>)> cb);
+        void download(std::string const& id, std::function<void(Result<Macro>)> cb);
+        // On success the bool says whether the macro was marked as featured.
+        void upload(Macro const& macro, std::function<void(Result<bool>)> cb);
+    }
 
     // Renderer (Renderer.cpp)
     namespace renderer {
@@ -133,4 +162,6 @@ namespace loom {
 
     // Menus
     void openMenu();
+    void openCloud();
+    void openEditor();
 }

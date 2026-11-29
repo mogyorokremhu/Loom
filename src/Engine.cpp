@@ -30,6 +30,7 @@ namespace loom {
         acP1 = m->getSavedValue<bool>("ac-p1", true);
         acP2 = m->getSavedValue<bool>("ac-p2", false);
         ignoreInput = m->getSavedValue<bool>("ignore-input", true);
+        enabled = m->getSavedValue<bool>("enabled", true);
         if (tps < 1.f) tps = 240.f;
         if (speed <= 0.f) speed = 1.f;
     }
@@ -52,20 +53,37 @@ namespace loom {
         m->setSavedValue("ac-p1", acP1);
         m->setSavedValue("ac-p2", acP2);
         m->setSavedValue("ignore-input", ignoreInput);
+        m->setSavedValue("enabled", enabled);
     }
 
     // ---- derived values ---------------------------------------------------
 
+    bool Loom::tpsActive() const { return enabled && tpsEnabled; }
+    bool Loom::speedActive() const { return enabled && speedEnabled; }
+
     float Loom::effectiveTps() const {
-        return tpsEnabled ? std::max(tps, 1.f) : 240.f;
+        return tpsActive() ? std::max(tps, 1.f) : 240.f;
     }
 
     float Loom::effectiveSpeed() const {
-        return speedEnabled ? std::max(speed, 0.01f) : 1.f;
+        return speedActive() ? std::max(speed, 0.01f) : 1.f;
     }
 
+    // Anything that changes how the level is played counts as a cheat. The flag
+    // is sticky for the whole attempt (cleared when the level restarts from 0).
     bool Loom::cheating() const {
-        return noclip || speedEnabled || tpsEnabled || state == State::Replaying || completedWithCheats;
+        if (completedWithCheats) return true;
+        if (!enabled) return false;
+        return noclip
+            || (speedEnabled && std::abs(speed - 1.f) > 0.001f)
+            || (tpsEnabled && std::abs(tps - 240.f) > 0.001f)
+            || state == State::Replaying
+            || autoclicker
+            || frameStepper;
+    }
+
+    bool Loom::blockRewards() const {
+        return enabled && safeMode && completedWithCheats && PlayLayer::get();
     }
 
     // ---- state machine ------------------------------------------------------
@@ -245,8 +263,65 @@ namespace loom {
         else notify("Autosave failed", false);
     }
 
+    bool Loom::quickSave() {
+        if (macro.empty()) {
+            notify("Nothing to save", false);
+            return false;
+        }
+        auto base = macro.levelName.empty() ? std::string("macro") : macro.levelName;
+        for (auto& c : base) if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-')) c = '_';
+        fs::path path;
+        for (int i = 1;; ++i) {
+            path = macroDir() / fmt::format("{}_{}_{}.loom", base, macro.levelId, i);
+            if (!fs::exists(path)) break;
+        }
+        macro.name = path.stem().string();
+        auto res = macro.save(path);
+        notify(res ? "Saved " + macro.name : "Save failed", static_cast<bool>(res));
+        return static_cast<bool>(res);
+    }
+
+    bool Loom::quickLoad() {
+        std::error_code ec;
+        fs::path newest;
+        fs::file_time_type newestTime{};
+        for (auto const& entry : fs::directory_iterator(macroDir(), ec)) {
+            if (!entry.is_regular_file() || entry.path().extension() != ".loom") continue;
+            auto t = entry.last_write_time(ec);
+            if (newest.empty() || t > newestTime) {
+                newest = entry.path();
+                newestTime = t;
+            }
+        }
+        if (newest.empty()) {
+            notify("No saved macros", false);
+            return false;
+        }
+        auto res = Macro::load(newest);
+        if (!res) {
+            notify("Load failed: " + res.unwrapErr(), false);
+            return false;
+        }
+        setMacro(std::move(res.unwrap()));
+        notify("Loaded " + macro.name);
+        return true;
+    }
+
+    bool Loom::startRender() {
+        auto* pl = PlayLayer::get();
+        if (!pl) { notify("Open the level the macro was made for first", false); return false; }
+        if (macro.empty()) { notify("Load a macro first", false); return false; }
+        if (renderer::active()) { notify("Already rendering", false); return false; }
+        if (!renderer::start(fmt::format("{}_{}", macro.levelId, macro.name))) return false;
+        startReplaying();
+        pl->resetLevelFromStart();
+        notify("Resume the game to start rendering");
+        return true;
+    }
+
     std::string Loom::statusText() const {
         char const* s = state == State::Recording ? "Recording" : state == State::Replaying ? "Replaying" : "Idle";
+        if (!enabled) return "Loom: Disabled";
         std::string out = fmt::format("Loom: {} | Frame {} | {:.0f} TPS", s, frame, effectiveTps());
         if (speedEnabled) out += fmt::format(" | {:.2f}x", speed);
         if (frameStepper) out += " | Stepper";
