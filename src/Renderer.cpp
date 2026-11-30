@@ -105,6 +105,13 @@ namespace loom::renderer {
         s_audioOffset = 0.f;
         if (mod->getSettingValue<bool>("render-audio")) s_audioPath = findAudio(s_audioOffset);
 
+        // Fail loudly if ffmpeg can't be started, instead of "rendering" into nothing.
+        if (runCommand(quote(s_ffmpeg) + " -version 2>&1") != 0) {
+            Loom::get().notify("ffmpeg was not found. Install it and set its path in Loom's settings.", false);
+            log::error("[Loom] could not run '{} -version'", s_ffmpeg);
+            return false;
+        }
+
         auto size = CCDirector::get()->getWinSizeInPixels();
         int w = static_cast<int>(size.width) & ~1;
         int h = static_cast<int>(size.height) & ~1;
@@ -116,8 +123,9 @@ namespace loom::renderer {
 
         auto cmd = fmt::format(
             "{} -y -loglevel error -f rawvideo -pix_fmt rgba -s {}x{} -r {} -i - "
-            "-c:v libx264 -preset medium -crf {} -pix_fmt yuv420p {}",
-            quote(s_ffmpeg), w, h, s_fps, crf, quote(s_videoPath)
+            "-c:v libx264 -preset medium -crf {} -pix_fmt yuv420p {} 2> {}",
+            quote(s_ffmpeg), w, h, s_fps, crf, quote(s_videoPath),
+            quote((renderDir() / "ffmpeg.log").string())
         );
         s_pipe = openPipe(cmd);
         if (!s_pipe) {

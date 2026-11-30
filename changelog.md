@@ -1,5 +1,10 @@
 # Loom Changelog
 
+## v0.3.1
+* Rendering now checks that ffmpeg can be started and tells you if it cannot, instead of silently
+  producing nothing
+* ffmpeg's error output is written to `renders/ffmpeg.log`
+
 ## v0.3.0
 * The cloud now only talks to Loom's own Cloudflare server; the server URL setting is gone
 * Uploads read the level ID, name and length from the macro file, so no level has to be picked
