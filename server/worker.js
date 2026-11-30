@@ -79,7 +79,12 @@ async function auth(request, env) {
   return user && user.token === token ? user : null;
 }
 
-const isAdmin = (request, env) => env.ADMIN_KEY && request.headers.get("x-admin-key") === env.ADMIN_KEY;
+// Both sides are trimmed so a stray space or line break saved with the secret can't lock the admin out.
+const isAdmin = (request, env) => {
+  const expected = String(env.ADMIN_KEY || "").trim();
+  const given = String(request.headers.get("x-admin-key") || "").trim();
+  return expected.length > 0 && given === expected;
+};
 
 async function setIndex(env, meta) {
   await env.LOOM.put(`l:${meta.levelId}:${meta.id}`, "", { metadata: meta });
