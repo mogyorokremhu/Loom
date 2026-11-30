@@ -1,5 +1,6 @@
 #include "Loom.hpp"
 
+#include <cmath>
 #include <Geode/modify/CCScheduler.hpp>
 #include <Geode/modify/GameStatsManager.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
@@ -9,6 +10,12 @@
 #include <Geode/modify/PlayLayer.hpp>
 
 using namespace loom;
+
+namespace {
+    double s_accum = 0.0; // leftover time of the TPS bypass
+    int s_stuck = 0;
+    int s_logged = 0;
+}
 
 // ---------------------------------------------------------------------------
 // Speedhack / fixed-step rendering
@@ -34,24 +41,55 @@ class $modify(LoomBaseLayer, GJBaseGameLayer) {
         auto& L = Loom::get();
         if (!L.tpsActive() || !this->isLoomLayer()) return GJBaseGameLayer::getModifiedDelta(dt);
 
-        double timeWarp = std::min<double>(m_gameState.m_timeWarp, 1.0);
-        double step = 1.0 / L.effectiveTps() * timeWarp;
-        double total = dt + m_extraDelta;
-        double steps = std::floor(total / step + 1e-9);
+        // Own accumulator: we do not rely on what the game keeps in m_extraDelta.
+        double timeWarp = m_gameState.m_timeWarp;
+        if (!(timeWarp > 0.0) || !std::isfinite(timeWarp)) timeWarp = 1.0;
+        timeWarp = std::min(timeWarp, 1.0);
+        double step = 1.0 / static_cast<double>(L.effectiveTps()) * timeWarp;
+        double total = static_cast<double>(dt) + s_accum;
+        double steps = std::floor(total / step + 1e-6);
+        if (!std::isfinite(steps) || steps < 0.0) steps = 0.0;
         double newDelta = steps * step;
-        m_extraDelta = total - newDelta;
+        s_accum = total - newDelta;
+
+        if (s_logged < 8) {
+            ++s_logged;
+            log::info("[Loom] TPS dt={:.6f} tps={} timeWarp={} extra={} orig={:.6f} -> steps={} delta={:.6f}",
+                dt, L.effectiveTps(), m_gameState.m_timeWarp, m_extraDelta,
+                GJBaseGameLayer::getModifiedDelta(dt), steps, newDelta);
+        }
         return newDelta;
     }
 
     void update(float dt) {
         auto& L = Loom::get();
-        if (L.enabled && L.frameStepper && this->isLoomLayer()) {
+        bool ours = L.enabled && this->isLoomLayer();
+        if (ours && L.frameStepper) {
             if (!L.stepRequested) return;
             L.stepRequested = false;
+            s_accum = 0.0;
             m_extraDelta = 0.0;
             dt = 1.f / L.effectiveTps(); // exactly one physics step
         }
+
+        auto before = m_gameState.m_currentProgress;
         GJBaseGameLayer::update(dt);
+
+        // Watchdog: if TPS bypass is on but the level never advances, switch it off
+        // instead of leaving the player frozen.
+        if (ours && L.tpsActive() && m_started && !L.frameStepper && !m_playerDied && dt > 0.f) {
+            if (m_gameState.m_currentProgress == before) {
+                if (++s_stuck > 30) {
+                    s_stuck = 0;
+                    L.tpsEnabled = false;
+                    L.persist();
+                    L.notify("TPS bypass did not advance the game and was turned off", false);
+                    log::warn("[Loom] TPS watchdog tripped (tps={}, timeWarp={}, extra={})", L.tps, m_gameState.m_timeWarp, m_extraDelta);
+                }
+            } else {
+                s_stuck = 0;
+            }
+        }
     }
 
     void processCommands(float dt, bool isHalfTick, bool isLastTick) {
@@ -109,6 +147,9 @@ class $modify(LoomPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
         auto& L = Loom::get();
+        s_accum = 0.0;
+        s_stuck = 0;
+        s_logged = 0;
         L.frame = 0;
         L.noclipDeaths = 0;
         L.stepRequested = false;
@@ -128,6 +169,8 @@ class $modify(LoomPlayLayer, PlayLayer) {
 
     void resetLevel() {
         PlayLayer::resetLevel();
+        s_accum = 0.0;
+        s_stuck = 0;
         auto& L = Loom::get();
         L.onLevelReset(m_gameState.m_currentProgress);
         L.applySpeedToAudio();

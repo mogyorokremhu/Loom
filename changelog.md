@@ -1,5 +1,10 @@
 # Loom Changelog
 
+## v0.2.1
+* TPS bypass: keep its own leftover-time counter, guard against an invalid time warp, and turn
+  itself off with a notification if the game stops advancing instead of freezing the player
+* Log the first few TPS bypass values to the Geode log to help diagnose problems
+
 ## v0.2.0
 * Renderer adds the level's song to the video (can be turned off)
 * Safe mode now blocks stars, orbs, diamonds, completion and percentages, and counts every cheat
