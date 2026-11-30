@@ -119,6 +119,7 @@ namespace loom::renderer {
                 }
                 queueInMainThread([muxed, hadAudio = !audio.empty(), out] {
                     auto name = fs::path(out).filename().string();
+                    log::info("[Loom] render written to {}", out);
                     if (muxed) Loom::get().notify("Render saved: " + name);
                     else Loom::get().notify(hadAudio ? "Render saved without audio (mux failed)" : "Render saved (no audio found)", hadAudio ? false : true);
                 });

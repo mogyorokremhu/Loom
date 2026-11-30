@@ -172,6 +172,12 @@ protected:
 #endif
         mk("Cloud", x0, y4, [](auto) { openCloud(); }, "GJ_button_02.png");
         mk("Keybinds", x0 + 110.f, y4, [](auto) { openSettingsPopup(Mod::get()); });
+        mk("Folders", x0 + 220.f, y4, [](auto) {
+            // Opens Loom's save folder, which holds macros/, renders/, autosave/ and clicks/.
+            std::error_code ec;
+            std::filesystem::create_directories(renderDir(), ec);
+            file::openFolder(Mod::get()->getSaveDir());
+        }, "GJ_button_02.png");
         (void) L;
     }
 

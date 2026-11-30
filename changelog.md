@@ -1,5 +1,10 @@
 # Loom Changelog
 
+## v0.3.2
+* Added a Folders button to the Macro tab that opens Loom's save folder (macros, renders,
+  autosave, clicks)
+* The full path of a finished render is written to the Geode log
+
 ## v0.3.1
 * Rendering now checks that ffmpeg can be started and tells you if it cannot, instead of silently
   producing nothing
