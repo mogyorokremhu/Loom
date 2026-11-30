@@ -20,6 +20,8 @@
 namespace loom::renderer {
     namespace {
         FILE* s_pipe = nullptr;
+        int s_framesWritten = 0;
+        bool s_sawPicture = false;
         CCRenderTexture* s_rt = nullptr;
         int s_fps = 60;
 
@@ -169,8 +171,16 @@ namespace loom::renderer {
             Loom::get().notify("Could not start ffmpeg", false);
             return false;
         }
-        s_rt = CCRenderTexture::create(w, h);
+        // The game clips with the stencil buffer, so the target needs depth + stencil, otherwise
+        // everything is clipped away and the video is black.
+#ifdef GL_DEPTH24_STENCIL8
+        s_rt = CCRenderTexture::create(w, h, kCCTexture2DPixelFormat_RGBA8888, GL_DEPTH24_STENCIL8);
+#else
+        s_rt = CCRenderTexture::create(w, h, kCCTexture2DPixelFormat_RGBA8888);
+#endif
         s_rt->retain();
+        s_framesWritten = 0;
+        s_sawPicture = false;
         Loom::get().notify("Rendering to " + outName + ".mp4");
         return true;
     }
@@ -191,11 +201,25 @@ namespace loom::renderer {
         if (!s_pipe || !s_rt) return;
         auto* scene = CCDirector::get()->getRunningScene();
         if (!scene) return;
-        s_rt->begin();
+        s_rt->beginWithClear(0.f, 0.f, 0.f, 1.f, 1.f, 0);
         scene->visit();
         s_rt->end();
         if (auto* img = s_rt->newCCImage(true)) {
-            fwrite(img->getData(), 1, img->getDataLen(), s_pipe);
+            auto* data = img->getData();
+            auto len = static_cast<size_t>(img->getDataLen());
+            fwrite(data, 1, len, s_pipe);
+
+            // Sanity check: warn if the first second of frames contains no picture at all.
+            if (!s_sawPicture && s_framesWritten < s_fps) {
+                for (size_t i = 0; i + 2 < len; i += 4 * 97) {
+                    if (data[i] | data[i + 1] | data[i + 2]) { s_sawPicture = true; break; }
+                }
+                if (!s_sawPicture && s_framesWritten == s_fps - 1) {
+                    log::warn("[Loom] the first {} render frames are completely black", s_fps);
+                    Loom::get().notify("Render frames are black, capture failed (see log)", false);
+                }
+            }
+            ++s_framesWritten;
             img->release();
         }
     }

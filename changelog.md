@@ -1,5 +1,10 @@
 # Loom Changelog
 
+## v0.3.3
+* Fix rendered videos being completely black: the capture target now has a depth / stencil
+  buffer like the game's own screen
+* Warn (and log) when the first second of a render contains no picture
+
 ## v0.3.2
 * Added a Folders button to the Macro tab that opens Loom's save folder (macros, renders,
   autosave, clicks)
