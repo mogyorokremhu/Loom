@@ -26,6 +26,9 @@ jobs:
         with:
           combine: true
           target: ${{ matrix.config.target }}
+          # Pinned: bindings commit 28efafb (2026-11-30) broke the Windows build upstream
+          # (LevelSettingsLayer::create returns void). Remove once geode-sdk/bindings fixes it.
+          bindings-ref: b9817432430b9ec50671f73acda1b8198a76b16d
 
   # macOS runners are sometimes unavailable on GitHub (the job waits, then gets cancelled).
   # It is a separate job so that does not block the Windows / Android builds.
@@ -40,6 +43,9 @@ jobs:
         uses: geode-sdk/build-geode-mod@main
         with:
           combine: true
+          # Pinned: bindings commit 28efafb (2026-11-30) broke the Windows build upstream
+          # (LevelSettingsLayer::create returns void). Remove once geode-sdk/bindings fixes it.
+          bindings-ref: b9817432430b9ec50671f73acda1b8198a76b16d
 
   # Packaging only waits for Windows + Android, so a macOS runner that never shows up cannot
   # block a release. The macOS job above still runs as a compile check, but its binary is not
