@@ -12,8 +12,8 @@ on `main`. It needs three repository secrets (Settings -> Secrets and variables 
 
 | Secret | What |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | An API token made from the **Edit Cloudflare Workers** template |
-| `CLOUDFLARE_ACCOUNT_ID` | Your account ID (Workers & Pages overview, right-hand side) |
+| `LOOM_CLOUDFLARE_API_TOKEN` | An API token made from the **Edit Cloudflare Workers** template |
+| `LOOM_CLOUDFLARE_ACCOUNT_ID` | Your account ID (Workers & Pages overview, right-hand side) |
 | `LOOM_ADMIN_KEY` | A long random string; it becomes the worker's `ADMIN_KEY` secret |
 
 Until the first two exist, the workflow skips the deploy and says so. After a deploy, the worker's

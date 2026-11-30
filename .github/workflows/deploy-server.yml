@@ -18,13 +18,13 @@ jobs:
       - name: Check that the Cloudflare secrets are set
         id: check
         env:
-          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TOKEN: ${{ secrets.LOOM_CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.LOOM_CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -n "$TOKEN" ] && [ -n "$ACCOUNT" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set, skipping the server deploy (see server/README.md)."
+            echo "::notice::LOOM_CLOUDFLARE_API_TOKEN / LOOM_CLOUDFLARE_ACCOUNT_ID are not set, skipping the server deploy (see server/README.md)."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -32,8 +32,8 @@ jobs:
         if: steps.check.outputs.ready == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          apiToken: ${{ secrets.LOOM_CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.LOOM_CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: server
           secrets: |
             ADMIN_KEY
