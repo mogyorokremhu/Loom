@@ -4,6 +4,7 @@
 // finishes, the level's song is muxed into the video in a second ffmpeg pass.
 #include "Loom.hpp"
 #include <cstdio>
+#include <algorithm>
 #include <thread>
 #include <Geode/cocos/platform/CCGL.h>
 #ifdef GEODE_IS_WINDOWS
@@ -28,6 +29,9 @@ namespace loom::renderer {
         std::vector<uint8_t> s_pixels;
         int s_fps = 60;
         int64_t s_crf = 18;
+        Options s_opts;
+        std::vector<Ref<CCNode>> s_hidden;        // nodes hidden by the clean render mode
+        std::vector<std::string> s_disabledMods;  // mods we switched off and must switch back on
 
         std::string s_ffmpeg, s_videoPath, s_finalPath, s_audioPath;
         float s_audioOffset = 0.f;
@@ -137,10 +141,108 @@ namespace loom::renderer {
     float dt() { return 1.f / static_cast<float>(s_fps); }
     int framesWritten() { return s_framesWritten; }
 
-    bool start(std::string const& outName) {
+    Options loadOptions() {
+        auto* m = Mod::get();
+        Options o;
+        o.width = m->getSavedValue<int>("render-width", 0);
+        o.height = m->getSavedValue<int>("render-height", 0);
+        o.fps = m->getSavedValue<int>("render-fps-chosen", 60);
+        o.progressBar = m->getSavedValue<bool>("render-bar", true);
+        o.percentage = m->getSavedValue<bool>("render-percent", true);
+        o.clean = m->getSavedValue<bool>("render-clean", false);
+        return o;
+    }
+
+    void saveOptions(Options const& o) {
+        auto* m = Mod::get();
+        m->setSavedValue("render-width", o.width);
+        m->setSavedValue("render-height", o.height);
+        m->setSavedValue("render-fps-chosen", o.fps);
+        m->setSavedValue("render-bar", o.progressBar);
+        m->setSavedValue("render-percent", o.percentage);
+        m->setSavedValue("render-clean", o.clean);
+    }
+
+    // Is `ancestor` the node itself or one of its parents?
+    static bool isAncestorOrSelf(CCNode* ancestor, CCNode* node) {
+        for (auto* n = node; n; n = n->getParent()) if (n == ancestor) return true;
+        return false;
+    }
+
+    void prepareFrame(PlayLayer* pl) {
+        if (!s_active || !pl) return;
+
+        // Progress bar and percentage follow the tick boxes.
+        if (pl->m_progressBar) pl->m_progressBar->setVisible(s_opts.progressBar);
+        if (pl->m_progressFill) pl->m_progressFill->setVisible(s_opts.progressBar);
+        if (pl->m_percentageLabel) pl->m_percentageLabel->setVisible(s_opts.percentage);
+
+        if (!s_opts.clean) return;
+
+        auto hide = [](CCNode* node) {
+            if (!node || !node->isVisible()) return;
+            node->setVisible(false);
+            s_hidden.push_back(node);
+        };
+
+        // Overlays that other mods put straight into the scene (menus, chat, notifications...).
+        if (auto* scene = pl->getParent()) {
+            if (auto* children = scene->getChildren()) {
+                for (auto* obj : CCArrayExt<CCNode*>(children)) {
+                    if (obj != pl) hide(obj);
+                }
+            }
+        }
+        // Everything on the in-game UI layer except the progress bar and percentage.
+        if (pl->m_uiLayer) {
+            if (auto* children = pl->m_uiLayer->getChildren()) {
+                for (auto* obj : CCArrayExt<CCNode*>(children)) {
+                    bool keep = (pl->m_progressBar && isAncestorOrSelf(obj, pl->m_progressBar))
+                             || (pl->m_progressFill && isAncestorOrSelf(obj, pl->m_progressFill))
+                             || (pl->m_percentageLabel && isAncestorOrSelf(obj, pl->m_percentageLabel));
+                    if (!keep) hide(obj);
+                }
+            }
+        }
+    }
+
+    static void restoreScreen() {
+        for (auto& node : s_hidden) if (node) node->setVisible(true);
+        s_hidden.clear();
+    }
+
+    // Globed keeps a connection open and draws lots of UI, so it is switched off while rendering.
+    static void disableOtherMods() {
+        for (char const* id : {"dankmeme.globed2"}) {
+            auto* m = Loader::get()->getLoadedMod(id);
+            if (!m || !m->isLoaded()) continue;
+            if (m->disable()) {
+                s_disabledMods.push_back(id);
+                log::info("[Loom] disabled {} for the render", id);
+            } else {
+                log::warn("[Loom] could not disable {}", id);
+            }
+        }
+    }
+
+    static void restoreOtherMods() {
+        for (auto const& id : s_disabledMods) {
+            if (auto* m = Loader::get()->getLoadedMod(id)) {
+                if (!m->enable()) log::warn("[Loom] could not re-enable {}", id);
+            }
+        }
+        s_disabledMods.clear();
+    }
+
+    bool start(std::string const& outName, Options const& options) {
         if (s_active) return false;
+        s_opts = options;
+        s_opts.fps = std::clamp(s_opts.fps, 1, 480);
+        if (s_opts.width > 0) s_opts.width &= ~1;
+        if (s_opts.height > 0) s_opts.height &= ~1;
+        if (s_opts.width <= 0 || s_opts.height <= 0) s_opts.width = s_opts.height = 0;
         auto* mod = Mod::get();
-        s_fps = static_cast<int>(mod->getSettingValue<int64_t>("render-fps"));
+        s_fps = s_opts.fps;
         s_crf = mod->getSettingValue<int64_t>("render-crf");
         s_ffmpeg = mod->getSettingValue<std::string>("ffmpeg-path");
         if (s_ffmpeg.empty()) s_ffmpeg = "ffmpeg";
@@ -166,6 +268,8 @@ namespace loom::renderer {
         s_framesWritten = 0;
         s_sawPicture = false;
         s_active = true;
+        s_hidden.clear();
+        if (s_opts.clean) disableOtherMods();
         Loom::get().notify("Rendering to " + outName + ".mp4");
         return true;
     }
@@ -173,6 +277,8 @@ namespace loom::renderer {
     void stop() {
         if (!s_active) return;
         s_active = false;
+        restoreScreen();
+        restoreOtherMods();
         if (s_pipe) {
             LOOM_PCLOSE(s_pipe);
             s_pipe = nullptr;
@@ -201,10 +307,18 @@ namespace loom::renderer {
         if (w <= 0 || h <= 0) return;
 
         if (!s_pipe) {
+            // Flip (screen pixels are bottom-up) and, if a size was chosen, scale to it while
+            // keeping the aspect ratio (black bars fill the rest).
+            std::string filter = "vflip";
+            if (s_opts.width > 0) {
+                filter += fmt::format(
+                    ",scale={0}:{1}:force_original_aspect_ratio=decrease:flags=lanczos,"
+                    "pad={0}:{1}:(ow-iw)/2:(oh-ih)/2", s_opts.width, s_opts.height);
+            }
             auto cmd = fmt::format(
                 "{} -y -loglevel error -f rawvideo -pix_fmt rgba -s {}x{} -r {} -i - "
-                "-vf vflip -c:v libx264 -preset medium -crf {} -pix_fmt yuv420p {} 2> {}",
-                quote(s_ffmpeg), w, h, s_fps, s_crf, quote(s_videoPath),
+                "-vf {} -c:v libx264 -preset medium -crf {} -pix_fmt yuv420p {} 2> {}",
+                quote(s_ffmpeg), w, h, s_fps, quote(filter), s_crf, quote(s_videoPath),
                 quote((renderDir() / "ffmpeg.log").string())
             );
             s_pipe = openPipe(cmd);
@@ -215,7 +329,7 @@ namespace loom::renderer {
             }
             s_width = w;
             s_height = h;
-            log::info("[Loom] capturing {}x{} at {} fps", w, h, s_fps);
+            log::info("[Loom] capturing {}x{} at {} fps, output {}x{}", w, h, s_fps, s_opts.width, s_opts.height);
         }
         if (w != s_width || h != s_height) return; // window was resized mid-render, skip the frame
 

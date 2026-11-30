@@ -308,11 +308,15 @@ namespace loom {
     }
 
     bool Loom::startRender() {
+        return startRender(renderer::loadOptions());
+    }
+
+    bool Loom::startRender(renderer::Options const& options) {
         auto* pl = PlayLayer::get();
         if (!pl) { notify("Open the level the macro was made for first", false); return false; }
         if (macro.empty()) { notify("Load a macro first", false); return false; }
         if (renderer::active()) { notify("Already rendering", false); return false; }
-        if (!renderer::start(fmt::format("{}_{}", macro.levelId, macro.name))) return false;
+        if (!renderer::start(fmt::format("{}_{}", macro.levelId, macro.name), options)) return false;
         startReplaying();
         pl->resetLevelFromStart();
         notify("Resume the game to start rendering");

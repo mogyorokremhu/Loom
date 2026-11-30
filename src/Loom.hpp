@@ -9,6 +9,21 @@ namespace loom {
     using namespace geode::prelude;
     namespace fs = std::filesystem;
 
+    // Options chosen when a render is started (see the Render popup).
+    namespace renderer {
+        struct Options {
+            int width = 0;   // 0 = keep the window size
+            int height = 0;
+            int fps = 60;
+            bool progressBar = true;
+            bool percentage = true;
+            // Hide every other mod's / the game's on-screen GUI and disconnect Globed while rendering.
+            bool clean = false;
+        };
+        Options loadOptions();
+        void saveOptions(Options const& options);
+    }
+
     enum class State : uint8_t { Idle, Recording, Replaying };
 
     // PlayerButton ids used by the game: 1 = jump, 2 = left, 3 = right.
@@ -124,7 +139,8 @@ namespace loom {
         void autosave();
         bool quickSave();
         bool quickLoad();
-        bool startRender();  // renders the loaded macro in the current level
+        bool startRender();  // renders with the last used options
+        bool startRender(renderer::Options const& options);
 
         // Account name when logged in to a Geometry Dash account, otherwise "Anonymous".
         static std::string authorName();
@@ -165,7 +181,8 @@ namespace loom {
     // Renderer (Renderer.cpp)
     namespace renderer {
         bool active();
-        bool start(std::string const& outName);
+        bool start(std::string const& outName, Options const& options);
+        void prepareFrame(PlayLayer* pl);  // hides GUI / applies the bar + percentage choice each frame
         void stop();
         void onSwap();        // called from the CCEGLView::swapBuffers hook
         int framesWritten();
@@ -174,6 +191,7 @@ namespace loom {
 
     // Menus
     void openMenu();
+    void openRenderOptions();
     void openCloud();
     void openEditor();
 }

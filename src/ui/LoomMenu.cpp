@@ -1,5 +1,7 @@
 #include "../Loom.hpp"
 #include "MacroPopups.hpp"
+#include "../Links.hpp"
+#include <Geode/utils/web.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/ui/TextInput.hpp>
@@ -51,6 +53,14 @@ protected:
             b->setPosition({TAB_W / 2.f + 8.f, H - 64.f - i * 38.f});
             tabs->addChild(b);
         }
+
+        auto* discord = textButton("Discord", 0.45f, [](auto) {
+            createQuickPopup("Discord", "Open the Loom Discord server in your browser?", "Cancel", "Open", [](auto*, bool open) {
+                if (open) utils::web::openLinkInBrowser(DISCORD_URL);
+            });
+        }, "GJ_button_02.png");
+        discord->setPosition({TAB_W / 2.f + 8.f, 40.f});
+        tabs->addChild(discord);
 
         // divider
         auto* line = CCLayerColor::create({255, 255, 255, 40}, 1.f, H - 70.f);
@@ -182,7 +192,8 @@ protected:
     }
 
     void startRender() {
-        if (Loom::get().startRender()) this->onClose(nullptr);
+        this->onClose(nullptr);
+        openRenderOptions();
     }
 
     void buildSpeed() {

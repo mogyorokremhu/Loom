@@ -8,7 +8,7 @@
 	},
 	"id": "mogyorokremhu.loom",
 	"name": "Loom",
-	"version": "v0.3.4",
+	"version": "v0.4.0",
 	"developer": "mogyorokremhu",
 	"description": "Macro bot for Geometry Dash: record, replay, TPS bypass, frame stepper, clickbot, editor and more.",
 	"repository": "https://github.com/mogyorokremhu/loom",
@@ -209,13 +209,6 @@
 			"name": "ffmpeg executable",
 			"description": "Path to ffmpeg used by the renderer. Leave as `ffmpeg` if it is on your PATH.",
 			"default": "ffmpeg"
-		},
-		"render-fps": {
-			"type": "int",
-			"name": "Render FPS",
-			"default": 60,
-			"min": 15,
-			"max": 240
 		},
 		"render-crf": {
 			"type": "int",

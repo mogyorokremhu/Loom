@@ -68,8 +68,9 @@ the menu (Macro → Save).
 inside the mod's save directory, then enable Clickbot.
 
 **Rendering:** install [ffmpeg](https://ffmpeg.org), set its path in the mod settings if it
-is not on your `PATH`, open the level, load the macro, press Macro → Render, then resume
-the game. Output goes to the `renders` folder. The level's song is added when the render ends (turn this off with
+is not on your `PATH`, open the level, load the macro, press Macro → Render, pick the resolution and FPS and what stays on screen, then resume
+the game. With *Clean render* ticked, other mods' GUI is hidden and Globed is switched off until the
+render ends. Output goes to the `renders` folder. The level's song is added when the render ends (turn this off with
 `Add level audio to renders`); it needs the song file to be downloaded.
 
 **Cloud:** open Macro → Cloud, search a level ID (the current level is filled in) and press Get to download,
@@ -117,6 +118,11 @@ need adjustment:
   (cheat indicators, for example) may still report differently.
 * **Hitboxes** toggles `m_isDebugDrawEnabled` directly.
 * **Renderer** relies on `CCRenderTexture::newCCImage`.
+
+## Community
+
+Join the Discord server: <https://discord.gg/8PqkBtHAW> (the invite link may change over time; the
+button inside Loom's menu always points at the current one in the source).
 
 ## Disclaimer
 

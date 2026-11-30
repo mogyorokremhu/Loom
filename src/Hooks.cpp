@@ -196,6 +196,7 @@ class $modify(LoomPlayLayer, PlayLayer) {
         }
 
         if (renderer::active()) {
+            renderer::prepareFrame(this);
             // If the swap hook never delivers a frame, give up instead of rendering nothing.
             if (!m_isPaused && renderer::framesWritten() == 0 && ++m_fields->renderIdle > 180) {
                 m_fields->renderIdle = 0;

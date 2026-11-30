@@ -1,5 +1,13 @@
 # Loom Changelog
 
+## v0.4.0
+* The Render button now opens an options popup: resolution (presets or custom, aspect ratio is
+  kept), FPS, and tick boxes for the progress bar and the percentage
+* Clean render option: hides every other mod's on-screen GUI and the in-game buttons, and switches
+  Globed off for the duration of the render (it is switched back on afterwards)
+* Discord button in the menu (the invite link lives in `src/Links.hpp`)
+* The `Render FPS` setting is gone; the FPS is chosen in the render popup
+
 ## v0.3.4
 * Rendering now reads each finished frame straight from the screen instead of re-drawing the
   scene into a separate buffer, which produced black video
