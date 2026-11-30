@@ -1,6 +1,6 @@
 # Loom Changelog
 
-## Unreleased (v0.3.0)
+## v0.3.0
 * The cloud now only talks to Loom's own Cloudflare server; the server URL setting is gone
 * Uploads read the level ID, name and length from the macro file, so no level has to be picked
 * Macros store the author: your Geometry Dash account name when logged in, otherwise "Anonymous"
