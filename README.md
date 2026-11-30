@@ -30,7 +30,7 @@
 | **Macro editor** | Browse actions, delete single actions, cut after a frame, shift every frame, drop frame fixes. |
 | **Save / Load** | Compact binary `.loom` files in the mod's `macros` folder, plus optional autosave on completion. |
 | **Renderer** | Replays a macro at a fixed timestep and pipes frames to `ffmpeg` (H.264 mp4), then adds the level's song. Desktop only. |
-| **Cloud** | Upload your macro, browse and download other people's macros by level ID. Macros from whitelisted users are automatically featured. Needs a [Loom cloud server](server/README.md). |
+| **Cloud** | Upload your macro, browse and download other people's macros by level ID. Whitelisted users can mark their upload as the level's **Spotlight** (best) macro. Macros are stored on Loom's own Cloudflare server ([server/](server/README.md)). |
 | **Keybinds** | Every action can be bound in the mod settings (Macro tab → Keybinds). |
 
 ### Not implemented (yet)
@@ -72,8 +72,10 @@ is not on your `PATH`, open the level, load the macro, press Macro → Render, t
 the game. Output goes to the `renders` folder. The level's song is added when the render ends (turn this off with
 `Add level audio to renders`); it needs the song file to be downloaded.
 
-**Cloud:** run your own [server](server/README.md), put its URL in the settings, then use Macro → Cloud.
-Your first upload registers your player name. Featured macros need a whitelisted account.
+**Cloud:** open Macro → Cloud, search a level ID (the current level is filled in) and press Get to download,
+or press Upload to share the loaded macro. The level comes from the macro file itself. Your first upload
+registers you under your Geometry Dash account name, or as *Anonymous* if you are not logged in.
+Whitelisted users are asked whether the upload should be the level's **Spotlight** macro.
 
 ## Building
 
@@ -97,7 +99,7 @@ src/Macro.cpp       macro data and the .loom file format
 src/Engine.cpp      record / replay logic, autoclicker, clickbot, persistence
 src/Hooks.cpp       game hooks (physics loop, PlayLayer, checkpoints, keybinds)
 src/Renderer.cpp    ffmpeg video renderer + audio mux
-src/Cloud.cpp       cloud client
+src/Cloud.cpp       cloud client (server address in src/CloudConfig.hpp)
 server/             reference cloud server (Cloudflare Worker)
 src/ui/             menu, save/load popup, macro editor
 ```

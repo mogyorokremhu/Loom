@@ -126,6 +126,9 @@ namespace loom {
         bool quickLoad();
         bool startRender();  // renders the loaded macro in the current level
 
+        // Account name when logged in to a Geometry Dash account, otherwise "Anonymous".
+        static std::string authorName();
+
         std::string statusText() const;
         void notify(std::string const& text, bool good = true) const;
 
@@ -140,15 +143,23 @@ namespace loom {
             std::string id, name, author, levelName;
             uint32_t levelId = 0, frames = 0;
             float tps = 240.f;
-            bool featured = false;
+            bool spotlight = false;
             int downloads = 0;
+        };
+        struct Me {
+            std::string name;
+            bool whitelisted = false;
+            bool anonymous = false;
         };
         std::string baseUrl();
         bool configured();
+        // Who the stored token belongs to (nullopt-like: error if there is no token yet).
+        void me(std::function<void(Result<Me>)> cb);
         void list(uint32_t levelId, std::function<void(Result<std::vector<Entry>>)> cb);
         void download(std::string const& id, std::function<void(Result<Macro>)> cb);
-        // On success the bool says whether the macro was marked as featured.
-        void upload(Macro const& macro, std::function<void(Result<bool>)> cb);
+        // The level ID is read from the macro itself. `spotlight` is only honoured for
+        // whitelisted users. On success the bool says whether the macro got the spotlight.
+        void upload(Macro const& macro, bool spotlight, std::function<void(Result<bool>)> cb);
     }
 
     // Renderer (Renderer.cpp)

@@ -6,6 +6,59 @@
 using namespace loom;
 using namespace loom::ui;
 
+// Shown to whitelisted users: should the upload become the level's Spotlight macro?
+class UploadChoicePopup : public Popup {
+protected:
+    std::function<void(bool)> m_done;
+
+    bool init(std::string const& levelText, std::function<void(bool)> done) {
+        if (!Popup::init(320.f, 170.f)) return false;
+        m_done = std::move(done);
+        this->setTitle("Upload macro");
+        m_title->setColor({255, 190, 120});
+
+        auto* text = CCLabelBMFont::create(levelText.c_str(), "chatFont.fnt");
+        text->limitLabelWidth(280.f, 0.7f, 0.3f);
+        text->setPosition({160.f, 112.f});
+        m_mainLayer->addChild(text);
+
+        auto* hint = CCLabelBMFont::create("Spotlight marks this as the best macro for the level.", "chatFont.fnt");
+        hint->limitLabelWidth(290.f, 0.55f, 0.3f);
+        hint->setOpacity(170);
+        hint->setPosition({160.f, 90.f});
+        m_mainLayer->addChild(hint);
+
+        auto* menu = CCMenu::create();
+        menu->setPosition({0, 0});
+        m_mainLayer->addChild(menu);
+
+        auto* standard = btn("Standard", 0.55f, [this](auto) { this->finish(false); });
+        standard->setPosition({90.f, 44.f});
+        menu->addChild(standard);
+        auto* spot = btn("Spotlight", 0.55f, [this](auto) { this->finish(true); }, "GJ_button_02.png");
+        spot->setPosition({230.f, 44.f});
+        menu->addChild(spot);
+        return true;
+    }
+
+    void finish(bool spotlight) {
+        auto done = std::move(m_done);
+        this->onClose(nullptr);
+        if (done) done(spotlight);
+    }
+
+public:
+    static UploadChoicePopup* create(std::string const& levelText, std::function<void(bool)> done) {
+        auto* ret = new UploadChoicePopup();
+        if (ret->init(levelText, std::move(done))) {
+            ret->autorelease();
+            return ret;
+        }
+        delete ret;
+        return nullptr;
+    }
+};
+
 class CloudPopup : public Popup {
 protected:
     static constexpr float W = 440.f;
@@ -51,7 +104,7 @@ protected:
         m_mainLayer->addChild(m_info);
 
         if (!cloud::configured()) {
-            m_info->setString("No cloud server set. Add its URL in Loom's settings.");
+            m_info->setString("The cloud server is not available yet.");
         } else if (!m_level.empty()) {
             this->refresh();
         }
@@ -76,16 +129,39 @@ protected:
 
     void upload() {
         auto& L = Loom::get();
+        if (L.macro.empty()) return this->setInfo("The macro is empty");
+        if (L.macro.levelId == 0) return this->setInfo("This macro has no level ID");
+
+        auto levelText = fmt::format("Level: {} ({})",
+            L.macro.levelName.empty() ? "Unknown" : L.macro.levelName, L.macro.levelId);
+
+        // Only whitelisted accounts get to choose; everyone else uploads a standard macro.
+        this->setInfo("Checking your account...");
+        auto self = WeakRef(this);
+        cloud::me([self, levelText](Result<cloud::Me> res) {
+            auto p = self.lock();
+            if (!p) return;
+            if (res && res.unwrap().whitelisted) {
+                UploadChoicePopup::create(levelText, [self](bool spotlight) {
+                    if (auto p2 = self.lock()) p2->sendUpload(spotlight);
+                })->show();
+            } else {
+                p->sendUpload(false);
+            }
+        });
+    }
+
+    void sendUpload(bool spotlight) {
         this->setInfo("Uploading...");
         auto self = WeakRef(this);
-        cloud::upload(L.macro, [self](Result<bool> res) {
+        cloud::upload(Loom::get().macro, spotlight, [self](Result<bool> res) {
             auto p = self.lock();
             if (!res) {
                 Loom::get().notify("Upload failed: " + res.unwrapErr(), false);
                 if (p) p->setInfo(res.unwrapErr());
                 return;
             }
-            Loom::get().notify(res.unwrap() ? "Uploaded and featured!" : "Uploaded");
+            Loom::get().notify(res.unwrap() ? "Uploaded as Spotlight!" : "Uploaded");
             if (p) p->refresh();
         });
     }
@@ -109,7 +185,7 @@ protected:
             row->setContentSize({size.width, rowH});
 
             float x = 8.f;
-            if (e.featured) {
+            if (e.spotlight) {
                 auto* star = CCSprite::createWithSpriteFrameName("GJ_starsIcon_001.png");
                 star->setScale(0.6f);
                 star->setPosition({x + 8.f, rowH / 2.f});
@@ -120,7 +196,7 @@ protected:
             name->limitLabelWidth(size.width - x - 130.f, 0.5f, 0.2f);
             name->setAnchorPoint({0.f, 0.5f});
             name->setPosition({x, rowH / 2.f + 6.f});
-            if (e.featured) name->setColor({255, 215, 90});
+            if (e.spotlight) name->setColor({255, 215, 90});
             row->addChild(name);
 
             auto info = fmt::format("by {} | {} frames | {:g} TPS | {} downloads", e.author, e.frames, e.tps, e.downloads);

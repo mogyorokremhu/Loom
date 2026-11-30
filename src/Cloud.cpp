@@ -1,6 +1,7 @@
 // Client for the Loom cloud (see server/ for the reference server).
 // Requests run on a worker thread and call back on the main thread.
 #include "Loom.hpp"
+#include "CloudConfig.hpp"
 #include <Geode/utils/base64.hpp>
 #include <Geode/utils/web.hpp>
 #include <thread>
@@ -58,14 +59,14 @@ namespace loom::cloud {
             e.levelId = static_cast<uint32_t>(v["levelId"].asInt().unwrapOr(0));
             e.frames = static_cast<uint32_t>(v["frames"].asInt().unwrapOr(0));
             e.tps = static_cast<float>(v["tps"].asDouble().unwrapOr(240.0));
-            e.featured = v["featured"].asBool().unwrapOr(false);
+            e.spotlight = v["spotlight"].asBool().unwrapOr(false);
             e.downloads = static_cast<int>(v["downloads"].asInt().unwrapOr(0));
             return e;
         }
     }
 
     std::string baseUrl() {
-        auto url = Mod::get()->getSettingValue<std::string>("cloud-url");
+        std::string url = CLOUD_URL;
         while (!url.empty() && url.back() == '/') url.pop_back();
         return url;
     }
@@ -92,36 +93,53 @@ namespace loom::cloud {
         });
     }
 
-    void upload(Macro const& macro, std::function<void(Result<bool>)> cb) {
-        if (!configured()) return cb(Err("No cloud server set. Add one in the Loom settings."));
+    void me(std::function<void(Result<Me>)> cb) {
+        if (!configured()) return cb(Err("The cloud server is not available"));
+        if (token().empty()) return cb(Err("Not registered yet"));
+        request("GET", "/me", std::nullopt, true, [cb = std::move(cb)](Reply r) {
+            if (!r.ok()) return cb(Err(r.error()));
+            auto j = r.json();
+            Me m;
+            m.name = j["name"].asString().unwrapOr("");
+            m.whitelisted = j["whitelisted"].asBool().unwrapOr(false);
+            m.anonymous = j["anonymous"].asBool().unwrapOr(false);
+            cb(Ok(std::move(m)));
+        });
+    }
+
+    void upload(Macro const& macro, bool spotlight, std::function<void(Result<bool>)> cb) {
+        if (!configured()) return cb(Err("The cloud server is not available"));
         if (macro.empty()) return cb(Err("The macro is empty"));
-        if (macro.levelId == 0) return cb(Err("The macro has no level ID. Record it inside a level."));
+        // The level ID lives inside the macro file; the server reads it from there as well.
+        if (macro.levelId == 0) return cb(Err("This macro has no level ID. Record it inside a level."));
 
         auto body = matjson::makeObject({
-            {"name", macro.name},
-            {"levelId", static_cast<int>(macro.levelId)},
-            {"levelName", macro.levelName},
-            {"frames", static_cast<int>(macro.length())},
-            {"tps", macro.tps},
             {"data", geode::utils::base64::encode(std::span<uint8_t const>(macro.serialize()))},
+            {"spotlight", spotlight},
         });
         auto send = [body, cb](std::string) mutable {
             request("POST", "/macros", body, true, [cb](Reply r) {
                 if (!r.ok()) return cb(Err(r.error()));
-                cb(Ok(r.json()["featured"].asBool().unwrapOr(false)));
+                cb(Ok(r.json()["spotlight"].asBool().unwrapOr(false)));
             });
         };
 
-        if (!token().empty()) return send({});
+        // The token belongs to the account name it was registered with. If the player is now
+        // logged in as somebody else, register again (unless a token was pasted in by hand).
+        auto author = Loom::authorName();
+        auto owner = Mod::get()->getSavedValue<std::string>("cloud-owner", "");
+        bool needsRegister = token().empty() || (!owner.empty() && owner != author);
+        if (!needsRegister) return send({});
 
-        // First upload: register a token under the player's name.
-        std::string name = GameManager::get()->m_playerName;
-        request("POST", "/register", matjson::makeObject({{"name", name}}), false,
-                [send = std::move(send), cb](Reply r) mutable {
+        auto regBody = author == "Anonymous"
+            ? matjson::makeObject({{"anonymous", true}})
+            : matjson::makeObject({{"name", author}});
+        request("POST", "/register", regBody, false, [send = std::move(send), cb, author](Reply r) mutable {
             if (!r.ok()) return cb(Err(r.error()));
             auto tok = r.json()["token"].asString().unwrapOr("");
             if (tok.empty()) return cb(Err("Server did not return a token"));
             Mod::get()->setSettingValue<std::string>("cloud-token", tok);
+            Mod::get()->setSavedValue<std::string>("cloud-owner", author);
             send({});
         });
     }

@@ -231,12 +231,6 @@
 			"description": "Muxes the level's song into the video after rendering (needs ffmpeg).",
 			"default": true
 		},
-		"cloud-url": {
-			"type": "string",
-			"name": "Cloud server URL",
-			"description": "Base URL of a Loom cloud server (see server/README.md in the repository).",
-			"default": ""
-		},
 		"cloud-token": {
 			"type": "string",
 			"name": "Cloud token",

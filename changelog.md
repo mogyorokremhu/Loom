@@ -1,5 +1,13 @@
 # Loom Changelog
 
+## Unreleased (v0.3.0)
+* The cloud now only talks to Loom's own Cloudflare server; the server URL setting is gone
+* Uploads read the level ID, name and length from the macro file, so no level has to be picked
+* Macros store the author: your Geometry Dash account name when logged in, otherwise "Anonymous"
+* Whitelisted users choose between **Spotlight** (the level's best macro) and a standard upload;
+  everyone else uploads standard macros. Spotlight is the new name for "featured"
+* Anonymous uploads are supported
+
 ## v0.2.1
 * TPS bypass: keep its own leftover-time counter, guard against an invalid time warp, and turn
   itself off with a notification if the game stops advancing instead of freezing the player

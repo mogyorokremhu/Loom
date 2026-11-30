@@ -1,56 +1,70 @@
 # Loom cloud server
 
-A small [Cloudflare Worker](https://developers.cloudflare.com/workers/) that stores
-Loom macros. The mod talks to it over HTTPS; the URL is set in Loom's settings
-(`Cloud server URL`).
+A [Cloudflare Worker](https://developers.cloudflare.com/workers/) that stores Loom macros. It runs
+only on the project owner's Cloudflare account: the mod has the address built in (see
+`src/CloudConfig.hpp`) and there is no setting to point it somewhere else.
 
-## Deploy
+## Deploying
 
-```bash
-cd server
-npx wrangler kv namespace create LOOM      # copy the id into wrangler.toml
-npx wrangler secret put ADMIN_KEY          # any long random string, keep it private
-npx wrangler deploy
-```
+The worker (`loom-cloud`) and its KV namespace (`loom-cloud`) belong to the owner's account.
+`.github/workflows/deploy-server.yml` deploys the worker whenever something under `server/` changes
+on `main`. It needs three repository secrets (Settings -> Secrets and variables -> Actions):
 
-Wrangler prints the worker URL (`https://loom-cloud.<you>.workers.dev`). Put that URL in the
-Loom setting `Cloud server URL`.
+| Secret | What |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | An API token made from the **Edit Cloudflare Workers** template |
+| `CLOUDFLARE_ACCOUNT_ID` | Your account ID (Workers & Pages overview, right-hand side) |
+| `LOOM_ADMIN_KEY` | A long random string; it becomes the worker's `ADMIN_KEY` secret |
 
-## How accounts work
+Until the first two exist, the workflow skips the deploy and says so. After a deploy, the worker's
+address (`https://loom-cloud.<your-subdomain>.workers.dev`) is shown in the run log and in the
+Cloudflare dashboard; put it in `src/CloudConfig.hpp`.
 
-* The first time someone uploads, Loom registers their Geometry Dash player name and stores a
-  private **token** in the `Cloud token` setting. The token is what proves who they are.
-* Names are unique. A name can't be registered twice, and a name that has been reserved by the
-  admin can't be taken by anyone else.
+Manual deploy: `cd server && npx wrangler deploy`, then `npx wrangler secret put ADMIN_KEY`.
 
-## Featured macros
+## Accounts
 
-A **whitelisted** user's upload is marked featured automatically and replaces the previous
-featured macro of that level. Everyone else's uploads are normal. Add or remove people with the
-admin key:
+* The first time someone uploads, Loom registers them and stores a private **token** in the
+  `Cloud token` setting. A token proves who the uploader is.
+* Logged-in Geometry Dash players register under their account name. Names are unique and a name
+  reserved by the admin cannot be taken by anyone else.
+* Players who are not logged in register as **Anonymous** (no name is reserved, many anonymous
+  users can exist). Anonymous users can never get the Spotlight.
+
+## Spotlight
+
+Only **whitelisted** users can mark an upload as the **Spotlight** (best) macro of a level. It replaces
+the level's previous Spotlight macro. Loom asks whitelisted users to choose Spotlight or Standard on
+every upload. For everyone else the choice is ignored. Add or remove people with the admin key:
 
 ```bash
 curl -X POST https://<your-worker>/admin/whitelist \
-  -H "X-Admin-Key: <ADMIN_KEY>" -H "content-type: application/json" \
+  -H "X-Admin-Key: <LOOM_ADMIN_KEY>" -H "content-type: application/json" \
   -d '{"name": "SomePlayer", "whitelisted": true}'
 ```
 
 The response contains that user's token. Send it to them privately; they paste it into the Loom
 setting `Cloud token`. Use `"whitelisted": false` to remove someone.
 
+## What the server trusts
+
+The server reads the **level ID, macro name, level name, length and TPS from the macro file itself**,
+not from the request, so a macro always ends up on the level it was recorded in. The author shown in
+the list is the uploader's registered account, not the name written in the file.
+
 ## API
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `POST` | `/register` | `{name}` returns `{name, token}` |
-| `GET` | `/macros?level=<id>` | featured first, then most downloaded |
-| `POST` | `/macros` | needs `Authorization: Bearer <token>` |
+| `POST` | `/register` | `{name}` or `{anonymous: true}`, returns `{name, token}` |
+| `GET` | `/me` | needs `Authorization: Bearer <token>`, returns `{name, whitelisted, anonymous}` |
+| `GET` | `/macros?level=<id>` | Spotlight first, then most downloaded |
+| `POST` | `/macros` | `{data: <base64 .loom>, spotlight?: bool}`, needs a token |
 | `GET` | `/macros/<id>/download` | raw `.loom` file |
-| `DELETE` | `/macros/<id>` | the owner or the admin |
+| `DELETE` | `/macros/<id>` | the owner (not anonymous) or the admin |
 | `POST` | `/admin/whitelist` | needs `X-Admin-Key` |
 
-## Limits and notes
+## Limits
 
 * Macros are capped at about 1 MB. There is no per-user rate limit yet.
-* Uploads are checked for the `LOOM` file header, but their contents are not validated further.
-* KV is eventually consistent, so a fresh upload can take a few seconds to show in the list.
+* KV is eventually consistent, so a fresh upload can take a few seconds to show up in the list.

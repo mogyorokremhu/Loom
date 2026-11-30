@@ -101,7 +101,7 @@ namespace loom {
             macro.levelName = pl->m_level->m_levelName;
             macro.platformer = pl->m_isPlatformer;
         }
-        if (auto gm = GameManager::get()) macro.author = gm->m_playerName;
+        macro.author = authorName();
         notify("Recording");
     }
 
@@ -317,6 +317,12 @@ namespace loom {
         pl->resetLevelFromStart();
         notify("Resume the game to start rendering");
         return true;
+    }
+
+    std::string Loom::authorName() {
+        auto* am = GJAccountManager::get();
+        if (am && am->m_accountID > 0 && !am->m_username.empty()) return am->m_username;
+        return "Anonymous";
     }
 
     std::string Loom::statusText() const {

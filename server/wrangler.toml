@@ -1,9 +1,9 @@
 name = "loom-cloud"
 main = "worker.js"
 compatibility_date = "2025-01-01"
+workers_dev = true
 
-# Create the namespace with `npx wrangler kv namespace create LOOM`
-# and paste the returned id here.
+# KV namespace "loom-cloud" in the owner's Cloudflare account.
 [[kv_namespaces]]
 binding = "LOOM"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+id = "910f97e73e8445e6b8a070c2fb5dfd0d"
