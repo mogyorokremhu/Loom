@@ -5,6 +5,9 @@
 #include "Loom.hpp"
 #include <cstdio>
 #include <thread>
+#ifdef GEODE_IS_WINDOWS
+    #include <windows.h>
+#endif
 
 #ifdef GEODE_IS_WINDOWS
     #define LOOM_POPEN _popen
@@ -25,16 +28,47 @@ namespace loom::renderer {
 
         std::string quote(std::string const& s) { return "\"" + s + "\""; }
 
-        // Runs a shell command and waits for it. cmd.exe needs the whole command wrapped in quotes.
-        int runCommand(std::string cmd) {
+        // Runs a command line, waits for it and returns its exit code. Everything the program
+        // prints goes to renders/ffmpeg.log. _popen(..., "r") is avoided on purpose: it fails in
+        // Windows GUI apps (like the game) that have no console.
+        int runCommand(std::string const& cmd) {
+            std::error_code ec;
+            fs::create_directories(renderDir(), ec);
+            auto logPath = (renderDir() / "ffmpeg.log").string();
 #ifdef GEODE_IS_WINDOWS
-            cmd = "\"" + cmd + "\"";
+            auto widen = [](std::string const& in) {
+                int n = MultiByteToWideChar(CP_UTF8, 0, in.c_str(), -1, nullptr, 0);
+                std::wstring out(n > 0 ? n - 1 : 0, L'\0');
+                if (n > 1) MultiByteToWideChar(CP_UTF8, 0, in.c_str(), -1, out.data(), n);
+                return out;
+            };
+            SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+            HANDLE log = CreateFileW(widen(logPath).c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                     &sa, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            STARTUPINFOW si{};
+            si.cb = sizeof(si);
+            si.dwFlags = STARTF_USESTDHANDLES;
+            si.hStdInput = nullptr;
+            si.hStdOutput = log == INVALID_HANDLE_VALUE ? nullptr : log;
+            si.hStdError = si.hStdOutput;
+            PROCESS_INFORMATION pi{};
+            auto wide = widen(cmd);
+            BOOL ok = CreateProcessW(nullptr, wide.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
+                                     nullptr, nullptr, &si, &pi);
+            int code = -1;
+            if (ok) {
+                WaitForSingleObject(pi.hProcess, INFINITE);
+                DWORD exit = 1;
+                GetExitCodeProcess(pi.hProcess, &exit);
+                code = static_cast<int>(exit);
+                CloseHandle(pi.hProcess);
+                CloseHandle(pi.hThread);
+            }
+            if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
+            return code;
+#else
+            return std::system((cmd + " >> " + quote(logPath) + " 2>&1").c_str());
 #endif
-            FILE* p = LOOM_POPEN(cmd.c_str(), "r");
-            if (!p) return -1;
-            char buf[256];
-            while (fgets(buf, sizeof(buf), p)) {} // drain so ffmpeg never blocks
-            return LOOM_PCLOSE(p);
         }
 
         FILE* openPipe(std::string cmd) {
@@ -72,7 +106,9 @@ namespace loom::renderer {
                         "-c:v copy -c:a aac -b:a 192k -shortest {}",
                         quote(ffmpeg), quote(video), offset, quote(audio), quote(out)
                     );
-                    muxed = runCommand(cmd) == 0;
+                    int code = runCommand(cmd);
+                    muxed = code == 0;
+                    queueInMainThread([code, cmd] { log::info("[Loom] audio mux exited with {}: {}", code, cmd); });
                 }
                 std::error_code ec;
                 if (muxed) {
@@ -106,7 +142,7 @@ namespace loom::renderer {
         if (mod->getSettingValue<bool>("render-audio")) s_audioPath = findAudio(s_audioOffset);
 
         // Fail loudly if ffmpeg can't be started, instead of "rendering" into nothing.
-        if (runCommand(quote(s_ffmpeg) + " -version 2>&1") != 0) {
+        if (runCommand(quote(s_ffmpeg) + " -version") != 0) {
             Loom::get().notify("ffmpeg was not found. Install it and set its path in Loom's settings.", false);
             log::error("[Loom] could not run '{} -version'", s_ffmpeg);
             return false;

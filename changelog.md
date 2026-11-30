@@ -4,6 +4,8 @@
 * Rendering now checks that ffmpeg can be started and tells you if it cannot, instead of silently
   producing nothing
 * ffmpeg's error output is written to `renders/ffmpeg.log`
+* Fix the audio step of rendering failing on Windows: ffmpeg is now launched as a proper hidden
+  process instead of through a pipe that does not work in the game
 
 ## v0.3.0
 * The cloud now only talks to Loom's own Cloudflare server; the server URL setting is gone
