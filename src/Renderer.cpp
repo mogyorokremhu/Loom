@@ -5,6 +5,7 @@
 #include "Loom.hpp"
 #include <cstdio>
 #include <thread>
+#include <Geode/cocos/platform/CCGL.h>
 #ifdef GEODE_IS_WINDOWS
     #include <windows.h>
 #endif
@@ -19,11 +20,14 @@
 
 namespace loom::renderer {
     namespace {
-        FILE* s_pipe = nullptr;
+        bool s_active = false;       // a render is in progress
+        FILE* s_pipe = nullptr;      // opened on the first captured frame (size is known then)
+        int s_width = 0, s_height = 0;
         int s_framesWritten = 0;
         bool s_sawPicture = false;
-        CCRenderTexture* s_rt = nullptr;
+        std::vector<uint8_t> s_pixels;
         int s_fps = 60;
+        int64_t s_crf = 18;
 
         std::string s_ffmpeg, s_videoPath, s_finalPath, s_audioPath;
         float s_audioOffset = 0.f;
@@ -129,14 +133,15 @@ namespace loom::renderer {
         }
     }
 
-    bool active() { return s_pipe != nullptr; }
+    bool active() { return s_active; }
     float dt() { return 1.f / static_cast<float>(s_fps); }
+    int framesWritten() { return s_framesWritten; }
 
     bool start(std::string const& outName) {
-        if (active()) return false;
+        if (s_active) return false;
         auto* mod = Mod::get();
         s_fps = static_cast<int>(mod->getSettingValue<int64_t>("render-fps"));
-        auto crf = mod->getSettingValue<int64_t>("render-crf");
+        s_crf = mod->getSettingValue<int64_t>("render-crf");
         s_ffmpeg = mod->getSettingValue<std::string>("ffmpeg-path");
         if (s_ffmpeg.empty()) s_ffmpeg = "ffmpeg";
 
@@ -151,76 +156,85 @@ namespace loom::renderer {
             return false;
         }
 
-        auto size = CCDirector::get()->getWinSizeInPixels();
-        int w = static_cast<int>(size.width) & ~1;
-        int h = static_cast<int>(size.height) & ~1;
-
         std::error_code ec;
         fs::create_directories(renderDir(), ec);
         s_finalPath = (renderDir() / (outName + ".mp4")).string();
         s_videoPath = (renderDir() / (outName + ".video.mp4")).string();
 
-        auto cmd = fmt::format(
-            "{} -y -loglevel error -f rawvideo -pix_fmt rgba -s {}x{} -r {} -i - "
-            "-c:v libx264 -preset medium -crf {} -pix_fmt yuv420p {} 2> {}",
-            quote(s_ffmpeg), w, h, s_fps, crf, quote(s_videoPath),
-            quote((renderDir() / "ffmpeg.log").string())
-        );
-        s_pipe = openPipe(cmd);
-        if (!s_pipe) {
-            Loom::get().notify("Could not start ffmpeg", false);
-            return false;
-        }
-        // The game clips with the stencil buffer, so the target needs depth + stencil, otherwise
-        // everything is clipped away and the video is black.
-#ifdef GL_DEPTH24_STENCIL8
-        s_rt = CCRenderTexture::create(w, h, kCCTexture2DPixelFormat_RGBA8888, GL_DEPTH24_STENCIL8);
-#else
-        s_rt = CCRenderTexture::create(w, h, kCCTexture2DPixelFormat_RGBA8888);
-#endif
-        s_rt->retain();
+        s_pipe = nullptr;
+        s_width = s_height = 0;
         s_framesWritten = 0;
         s_sawPicture = false;
+        s_active = true;
         Loom::get().notify("Rendering to " + outName + ".mp4");
         return true;
     }
 
     void stop() {
-        if (!active()) return;
-        LOOM_PCLOSE(s_pipe);
-        s_pipe = nullptr;
-        if (s_rt) {
-            s_rt->release();
-            s_rt = nullptr;
+        if (!s_active) return;
+        s_active = false;
+        if (s_pipe) {
+            LOOM_PCLOSE(s_pipe);
+            s_pipe = nullptr;
+        }
+        if (s_framesWritten == 0) {
+            std::error_code ec;
+            fs::remove(s_videoPath, ec);
+            Loom::get().notify("Render stopped: no frames were captured", false);
+            log::warn("[Loom] render stopped without capturing any frame");
+            return;
         }
         Loom::get().notify("Encoding finished, adding audio...");
         finalize(s_ffmpeg, s_videoPath, s_audioPath, s_audioOffset, s_finalPath);
     }
 
-    void captureFrame() {
-        if (!s_pipe || !s_rt) return;
-        auto* scene = CCDirector::get()->getRunningScene();
-        if (!scene) return;
-        s_rt->beginWithClear(0.f, 0.f, 0.f, 1.f, 1.f, 0);
-        scene->visit();
-        s_rt->end();
-        if (auto* img = s_rt->newCCImage(true)) {
-            auto* data = img->getData();
-            auto len = static_cast<size_t>(img->getDataLen());
-            fwrite(data, 1, len, s_pipe);
+    // Called right before the game presents a frame (hook on CCEGLView::swapBuffers). The finished
+    // frame is read straight from the screen's back buffer, which is exactly what the player sees.
+    void onSwap() {
+        if (!s_active) return;
+        auto* pl = PlayLayer::get();
+        if (!pl || pl->m_isPaused) return;
 
-            // Sanity check: warn if the first second of frames contains no picture at all.
-            if (!s_sawPicture && s_framesWritten < s_fps) {
-                for (size_t i = 0; i + 2 < len; i += 4 * 97) {
-                    if (data[i] | data[i + 1] | data[i + 2]) { s_sawPicture = true; break; }
-                }
-                if (!s_sawPicture && s_framesWritten == s_fps - 1) {
-                    log::warn("[Loom] the first {} render frames are completely black", s_fps);
-                    Loom::get().notify("Render frames are black, capture failed (see log)", false);
-                }
+        GLint vp[4] = {0, 0, 0, 0};
+        glGetIntegerv(GL_VIEWPORT, vp);
+        int w = vp[2] & ~1, h = vp[3] & ~1;
+        if (w <= 0 || h <= 0) return;
+
+        if (!s_pipe) {
+            auto cmd = fmt::format(
+                "{} -y -loglevel error -f rawvideo -pix_fmt rgba -s {}x{} -r {} -i - "
+                "-vf vflip -c:v libx264 -preset medium -crf {} -pix_fmt yuv420p {} 2> {}",
+                quote(s_ffmpeg), w, h, s_fps, s_crf, quote(s_videoPath),
+                quote((renderDir() / "ffmpeg.log").string())
+            );
+            s_pipe = openPipe(cmd);
+            if (!s_pipe) {
+                s_active = false;
+                Loom::get().notify("Could not start ffmpeg", false);
+                return;
             }
-            ++s_framesWritten;
-            img->release();
+            s_width = w;
+            s_height = h;
+            log::info("[Loom] capturing {}x{} at {} fps", w, h, s_fps);
         }
+        if (w != s_width || h != s_height) return; // window was resized mid-render, skip the frame
+
+        s_pixels.resize(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadBuffer(GL_BACK);
+        glReadPixels(vp[0], vp[1], w, h, GL_RGBA, GL_UNSIGNED_BYTE, s_pixels.data());
+        fwrite(s_pixels.data(), 1, s_pixels.size(), s_pipe);
+
+        // Sanity check: warn if the first second of frames contains no picture at all.
+        if (!s_sawPicture && s_framesWritten < s_fps) {
+            for (size_t i = 0; i + 2 < s_pixels.size(); i += 4 * 97) {
+                if (s_pixels[i] | s_pixels[i + 1] | s_pixels[i + 2]) { s_sawPicture = true; break; }
+            }
+            if (!s_sawPicture && s_framesWritten == s_fps - 1) {
+                log::warn("[Loom] the first {} render frames are completely black", s_fps);
+                Loom::get().notify("Render frames are black. Details are in Geode's log, search for [Loom].", false);
+            }
+        }
+        ++s_framesWritten;
     }
 }

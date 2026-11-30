@@ -167,7 +167,8 @@ namespace loom {
         bool active();
         bool start(std::string const& outName);
         void stop();
-        void captureFrame();
+        void onSwap();        // called from the CCEGLView::swapBuffers hook
+        int framesWritten();
         float dt();
     }
 

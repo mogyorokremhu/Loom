@@ -142,6 +142,7 @@ class $modify(LoomPlayLayer, PlayLayer) {
     struct Fields {
         CCLabelBMFont* label = nullptr;
         int renderTailFrames = 0;
+        int renderIdle = 0;
     };
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -195,7 +196,12 @@ class $modify(LoomPlayLayer, PlayLayer) {
         }
 
         if (renderer::active()) {
-            renderer::captureFrame();
+            // If the swap hook never delivers a frame, give up instead of rendering nothing.
+            if (!m_isPaused && renderer::framesWritten() == 0 && ++m_fields->renderIdle > 180) {
+                m_fields->renderIdle = 0;
+                log::warn("[Loom] no frame was captured within 3 seconds, the swap hook is not running");
+                renderer::stop();
+            }
             bool finished = L.state == State::Replaying && L.replayIdx >= L.macro.actions.size()
                 && L.frame > L.macro.length();
             if (finished || m_hasCompletedLevel) {

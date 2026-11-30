@@ -1,5 +1,10 @@
 # Loom Changelog
 
+## v0.3.4
+* Rendering now reads each finished frame straight from the screen instead of re-drawing the
+  scene into a separate buffer, which produced black video
+* Stops with a clear message if no frame is captured within 3 seconds
+
 ## v0.3.3
 * Fix rendered videos being completely black: the capture target now has a depth / stencil
   buffer like the game's own screen
