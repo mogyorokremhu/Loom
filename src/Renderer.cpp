@@ -221,7 +221,9 @@ namespace loom::renderer {
 
         s_pixels.resize(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadBuffer(GL_BACK);
+#ifdef GEODE_IS_DESKTOP
+        glReadBuffer(GL_BACK); // not available in OpenGL ES; rendering is desktop-only anyway
+#endif
         glReadPixels(vp[0], vp[1], w, h, GL_RGBA, GL_UNSIGNED_BYTE, s_pixels.data());
         fwrite(s_pixels.data(), 1, s_pixels.size(), s_pipe);
 
