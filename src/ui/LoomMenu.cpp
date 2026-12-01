@@ -1,4 +1,5 @@
 #include "../Loom.hpp"
+#include "Common.hpp"
 #include "MacroPopups.hpp"
 #include "../Links.hpp"
 #include <Geode/utils/web.hpp>
@@ -9,6 +10,7 @@
 #include <optional>
 
 using namespace loom;
+using namespace loom::ui;
 
 namespace {
     std::optional<float> numFromString(std::string const& s) {
@@ -19,60 +21,51 @@ namespace {
         return v;
     }
 
-    constexpr float W = 420.f;
-    constexpr float H = 270.f;
-    constexpr float TAB_W = 92.f;
+    // Layout (all numbers are in GD units). The popup is split into a tab column on the left, a
+    // content panel on the right and a status bar underneath it.
+    constexpr float W = 470.f;
+    constexpr float H = 290.f;
 
-    CCMenuItemSpriteExtra* textButton(char const* text, float scale, geode::Function<void(CCMenuItemSpriteExtra*)> cb,
-                                      char const* texture = "GJ_button_01.png") {
-        auto* spr = ButtonSprite::create(text, "goldFont.fnt", texture);
-        spr->setScale(scale);
-        return CCMenuItemExt::createSpriteExtra(spr, std::move(cb));
-    }
+    constexpr float TAB_X = 12.f, TAB_Y = 12.f, TAB_W = 94.f, TAB_H = 232.f;
+    constexpr float CON_X = 114.f, CON_Y = 48.f, CON_W = 344.f, CON_H = 196.f;
+    constexpr float BAR_X = 114.f, BAR_Y = 12.f, BAR_W = 344.f, BAR_H = 30.f;
+
+    constexpr ccColor3B GOLD{255, 205, 90};
+    constexpr ccColor3B RED{255, 110, 110};
+    constexpr ccColor3B GREEN{130, 255, 150};
+    constexpr ccColor3B GREY{190, 190, 190};
 }
 
 class LoomPopup : public Popup {
 protected:
-    CCNode* m_content = nullptr;
-    CCLabelBMFont* m_status = nullptr;
-    CCMenu* m_menu = nullptr; // menu for the active tab's buttons
+    CCNode* m_content = nullptr;  // origin = bottom-left of the content panel
+    CCMenu* m_menu = nullptr;     // buttons of the active tab, child of m_content
+    CCMenu* m_tabMenu = nullptr;
+    CCLabelBMFont* m_statusLeft = nullptr;
+    CCLabelBMFont* m_statusRight = nullptr;
     int m_tab = 0;
 
     bool init() {
         if (!Popup::init(W, H)) return false;
         this->setTitle("Loom");
-        m_title->setColor({255, 190, 120});
+        m_title->setColor(GOLD);
 
-        // left tab column
-        auto* tabs = CCMenu::create();
-        tabs->setPosition({0, 0});
-        m_mainLayer->addChild(tabs);
-        char const* names[] = {"Macro", "Speed", "Hacks", "Clicks"};
-        for (int i = 0; i < 4; ++i) {
-            auto* b = textButton(names[i], 0.5f, [this, i](auto) { this->showTab(i); });
-            b->setPosition({TAB_W / 2.f + 8.f, H - 64.f - i * 38.f});
-            tabs->addChild(b);
-        }
+        auto version = fmt::format("Macro bot  |  {}", Mod::get()->getVersion().toVString());
+        addLabel(m_mainLayer, version.c_str(), "chatFont.fnt", 0.6f, {W / 2.f, H - 36.f}, {0.5f, 0.5f}, GREY, 170);
 
-        auto* discord = textButton("Discord", 0.45f, [](auto) {
-            createQuickPopup("Discord", "Open the Loom Discord server in your browser?", "Cancel", "Open", [](auto*, bool open) {
-                if (open) utils::web::openLinkInBrowser(DISCORD_URL);
-            });
-        }, "GJ_button_02.png");
-        discord->setPosition({TAB_W / 2.f + 8.f, 40.f});
-        tabs->addChild(discord);
+        // Left column: tabs and quick links.
+        panel(m_mainLayer, {TAB_X, TAB_Y}, {TAB_W, TAB_H}, 110);
+        m_tabMenu = CCMenu::create();
+        m_tabMenu->setPosition({0, 0});
+        m_mainLayer->addChild(m_tabMenu, 5);
 
-        // divider
-        auto* line = CCLayerColor::create({255, 255, 255, 40}, 1.f, H - 70.f);
-        line->setPosition({TAB_W + 14.f, 14.f});
-        m_mainLayer->addChild(line);
-
-        m_status = CCLabelBMFont::create("", "chatFont.fnt");
-        m_status->setScale(0.6f);
-        m_status->setAnchorPoint({0.f, 0.5f});
-        m_status->setPosition({TAB_W + 24.f, 22.f});
-        m_mainLayer->addChild(m_status);
+        // Right: content panel and the status bar.
+        panel(m_mainLayer, {CON_X, CON_Y}, {CON_W, CON_H}, 110);
+        panel(m_mainLayer, {BAR_X, BAR_Y}, {BAR_W, BAR_H}, 130);
+        m_statusLeft = addLabel(m_mainLayer, "", "chatFont.fnt", 0.62f, {BAR_X + 10.f, BAR_Y + BAR_H / 2.f});
+        m_statusRight = addLabel(m_mainLayer, "", "chatFont.fnt", 0.62f, {BAR_X + BAR_W - 10.f, BAR_Y + BAR_H / 2.f}, {1.f, 0.5f}, GREY);
         this->schedule(schedule_selector(LoomPopup::refreshStatus), 0.2f);
+        this->refreshStatus(0.f);
 
         this->showTab(0);
         return true;
@@ -80,54 +73,60 @@ protected:
 
     void refreshStatus(float) {
         auto& L = Loom::get();
-        m_status->setString(fmt::format("{} | {} actions | {} frames", L.statusText(), L.macro.actions.size(), L.macro.length()).c_str());
+        ccColor3B color = L.state == State::Recording ? RED : L.state == State::Replaying ? GREEN : GREY;
+        m_statusLeft->setString(L.statusText().c_str());
+        m_statusLeft->setColor(color);
+        m_statusLeft->limitLabelWidth(BAR_W * 0.62f, 0.62f, 0.3f);
+        m_statusRight->setString(fmt::format("{} actions  |  {} frames", L.macro.actions.size(), L.macro.length()).c_str());
     }
 
-    // ---- row helpers ----------------------------------------------------
-    float contentLeft() const { return TAB_W + 28.f; }
+    // ---- left column -----------------------------------------------------------------
+    void buildTabs() {
+        m_tabMenu->removeAllChildrenWithCleanup(true);
+        char const* names[] = {"Macro", "Speed", "Hacks", "Clicks"};
+        for (int i = 0; i < 4; ++i) {
+            // The open tab is the bright one, like a pressed button.
+            auto* b = gdButton(names[i], 80, 0.55f, [this, i](auto) { this->showTab(i); },
+                               i == m_tab ? "GJ_button_01.png" : "GJ_button_04.png");
+            b->setPosition({TAB_X + TAB_W / 2.f, TAB_Y + TAB_H - 26.f - 34.f * static_cast<float>(i)});
+            m_tabMenu->addChild(b);
+        }
+        divider(m_tabMenu, {TAB_X + 10.f, TAB_Y + 100.f}, TAB_W - 20.f);
 
-    void addToggle(char const* label, float y, bool value, geode::Function<void(bool)> cb) {
-        auto* t = CCMenuItemExt::createTogglerWithStandardSprites(0.6f, [cb = std::move(cb)](CCMenuItemToggler* tg) mutable {
-            cb(!tg->isToggled()); // callback fires before the state flips
-            Loom::get().persist();
+        auto link = [this](char const* text, float y, geode::Function<void(CCMenuItemSpriteExtra*)> cb) {
+            auto* b = gdButton(text, 80, 0.42f, std::move(cb), "GJ_button_02.png");
+            b->setPosition({TAB_X + TAB_W / 2.f, TAB_Y + y});
+            m_tabMenu->addChild(b);
+        };
+        link("Keybinds", 80.f, [](auto) { openSettingsPopup(Mod::get()); });
+        link("Folders", 52.f, [](auto) {
+            // Opens Loom's save folder, which holds macros/, renders/, autosave/ and clicks/.
+            std::error_code ec;
+            std::filesystem::create_directories(renderDir(), ec);
+            file::openFolder(Mod::get()->getSaveDir());
         });
-        t->toggle(value);
-        t->setPosition({contentLeft() + 10.f, y});
-        m_menu->addChild(t);
-        auto* l = CCLabelBMFont::create(label, "bigFont.fnt");
-        l->setScale(0.42f);
-        l->setAnchorPoint({0.f, 0.5f});
-        l->setPosition({contentLeft() + 28.f, y});
-        m_content->addChild(l);
-    }
-
-    TextInput* addNumber(char const* label, float x, float y, std::string value, geode::Function<void(std::string const&)> cb,
-                         CommonFilter filter = CommonFilter::UFloat) {
-        auto* l = CCLabelBMFont::create(label, "bigFont.fnt");
-        l->setScale(0.38f);
-        l->setAnchorPoint({0.f, 0.5f});
-        l->setPosition({x, y});
-        m_content->addChild(l);
-        auto* in = TextInput::create(64.f, "0", "bigFont.fnt");
-        in->setCommonFilter(filter);
-        in->setString(value);
-        in->setCallback([cb = std::move(cb)](std::string const& v) mutable {
-            cb(v);
-            Loom::get().persist();
+        link("Discord", 24.f, [](auto) {
+            createQuickPopup("Discord", "Open the Loom Discord server in your browser?", "Cancel", "Open", [](auto*, bool open) {
+                if (open) utils::web::openLinkInBrowser(DISCORD_URL);
+            });
         });
-        in->setPosition({x + l->getContentWidth() * 0.38f + 44.f, y});
-        m_content->addChild(in);
-        return in;
     }
 
     void showTab(int tab) {
         m_tab = tab;
+        this->buildTabs();
         if (m_content) m_content->removeFromParent();
         m_content = CCNode::create();
-        m_mainLayer->addChild(m_content);
+        m_content->setPosition({CON_X, CON_Y});
+        m_mainLayer->addChild(m_content, 5);
         m_menu = CCMenu::create();
         m_menu->setPosition({0, 0});
-        m_content->addChild(m_menu);
+        m_content->addChild(m_menu, 1);
+
+        static char const* titles[] = {"Macro", "Speed", "Hacks", "Clicks"};
+        addLabel(m_content, titles[tab], "goldFont.fnt", 0.6f, {14.f, CON_H - 18.f});
+        divider(m_content, {14.f, CON_H - 32.f}, CON_W - 28.f);
+
         switch (tab) {
             case 0: buildMacro(); break;
             case 1: buildSpeed(); break;
@@ -136,40 +135,73 @@ protected:
         }
     }
 
-    void addSectionTitle(char const* text) {
-        auto* l = CCLabelBMFont::create(text, "goldFont.fnt");
-        l->setScale(0.6f);
-        l->setAnchorPoint({0.f, 0.5f});
-        l->setPosition({contentLeft(), H - 52.f});
-        m_content->addChild(l);
+    // ---- row helpers (positions are relative to the content panel) ------------------------
+    CCMenuItemToggler* toggleAt(float x, float y, bool value, geode::Function<void(bool)> cb) {
+        auto* t = CCMenuItemExt::createTogglerWithStandardSprites(0.62f, [cb = std::move(cb)](CCMenuItemToggler* tg) mutable {
+            cb(!tg->isToggled()); // the callback fires before the state flips
+            Loom::get().persist();
+        });
+        t->toggle(value);
+        t->setPosition({x, y});
+        m_menu->addChild(t);
+        return t;
     }
 
-    // ---- tabs ------------------------------------------------------------
+    // Toggle on the left with its label to the right (single-column lists).
+    void checkRow(char const* text, float y, bool value, geode::Function<void(bool)> cb, float x = 26.f) {
+        toggleAt(x, y, value, std::move(cb));
+        addLabel(m_content, text, "bigFont.fnt", 0.42f, {x + 20.f, y});
+    }
+
+    TextInput* numberBox(float x, float y, float width, std::string const& value, geode::Function<void(std::string const&)> cb,
+                         CommonFilter filter = CommonFilter::UFloat) {
+        auto* in = TextInput::create(width, "0", "bigFont.fnt");
+        in->setCommonFilter(filter);
+        in->setString(value);
+        in->setCallback([cb = std::move(cb)](std::string const& v) mutable {
+            cb(v);
+            Loom::get().persist();
+        });
+        in->setPosition({x, y});
+        m_content->addChild(in, 2);
+        return in;
+    }
+
+    CCMenuItemSpriteExtra* actionButton(char const* text, float x, float y, geode::Function<void(CCMenuItemSpriteExtra*)> cb,
+                                        char const* tex = "GJ_button_01.png") {
+        auto* b = gdButton(text, 96, 0.6f, std::move(cb), tex);
+        b->setPosition({x, y});
+        m_menu->addChild(b);
+        return b;
+    }
+
+    // ---- tabs --------------------------------------------------------------------------------
     void buildMacro() {
-        addSectionTitle("Macro");
-        auto& L = Loom::get();
-        float x0 = contentLeft() + 60.f;
-        auto mk = [&](char const* text, float x, float y, geode::Function<void(CCMenuItemSpriteExtra*)> cb, char const* tex = "GJ_button_01.png") {
-            auto* b = textButton(text, 0.55f, std::move(cb), tex);
-            b->setPosition({x, y});
-            m_menu->addChild(b);
-        };
-        float y1 = H - 88.f, y2 = H - 126.f, y3 = H - 164.f, y4 = H - 202.f;
-        mk("Record", x0, y1, [](auto) {
+        constexpr float x1 = 62.f, x2 = 172.f, x3 = 282.f;
+        constexpr float yA = 136.f, yB = 88.f, yC = 40.f;
+
+        // Recording and playback (the big three).
+        actionButton("Record", x1, yA, [](auto) {
             if (!PlayLayer::get()) return Loom::get().notify("Open a level first", false);
             Loom::get().toggleRecording();
         }, "GJ_button_06.png");
-        mk("Replay", x0 + 110.f, y1, [](auto) {
+        actionButton("Replay", x2, yA, [](auto) {
             if (!PlayLayer::get()) return Loom::get().notify("Open a level first", false);
             Loom::get().toggleReplaying();
-        }, "GJ_button_02.png");
-        mk("Stop", x0 + 210.f, y1, [](auto) { Loom::get().stop(); }, "GJ_button_06.png");
+        }, "GJ_button_01.png");
+        actionButton("Stop", x3, yA, [](auto) { Loom::get().stop(); }, "GJ_button_04.png");
 
-        mk("Save", x0, y2, [](auto) { MacroListPopup::create(MacroListPopup::Mode::Save)->show(); });
-        mk("Load", x0 + 110.f, y2, [](auto) { MacroListPopup::create(MacroListPopup::Mode::Load)->show(); });
-        mk("Editor", x0 + 210.f, y2, [](auto) { MacroEditorPopup::create()->show(); });
+        // Files.
+        actionButton("Save", x1, yB, [](auto) { MacroListPopup::create(MacroListPopup::Mode::Save)->show(); });
+        actionButton("Load", x2, yB, [](auto) { MacroListPopup::create(MacroListPopup::Mode::Load)->show(); });
+        actionButton("Editor", x3, yB, [](auto) { MacroEditorPopup::create()->show(); }, "GJ_button_02.png");
 
-        mk("Clear", x0, y3, [](auto) {
+        // Everything else.
+        actionButton("Cloud", x1, yC, [](auto) { openCloud(); }, "GJ_button_02.png");
+#ifdef GEODE_IS_DESKTOP
+        actionButton("Render", x2, yC, [this](auto) { this->startRender(); }, "GJ_button_02.png");
+#endif
+        actionButton("Clear", x3, yC, [](auto) {
             createQuickPopup("Clear macro", "Discard the current macro?", "Cancel", "Clear", [](auto*, bool yes) {
                 if (yes) {
                     Loom::get().macro.clear();
@@ -177,18 +209,6 @@ protected:
                 }
             });
         }, "GJ_button_06.png");
-#ifdef GEODE_IS_DESKTOP
-        mk("Render", x0 + 110.f, y3, [this](auto) { this->startRender(); }, "GJ_button_02.png");
-#endif
-        mk("Cloud", x0, y4, [](auto) { openCloud(); }, "GJ_button_02.png");
-        mk("Keybinds", x0 + 110.f, y4, [](auto) { openSettingsPopup(Mod::get()); });
-        mk("Folders", x0 + 220.f, y4, [](auto) {
-            // Opens Loom's save folder, which holds macros/, renders/, autosave/ and clicks/.
-            std::error_code ec;
-            std::filesystem::create_directories(renderDir(), ec);
-            file::openFolder(Mod::get()->getSaveDir());
-        }, "GJ_button_02.png");
-        (void) L;
     }
 
     void startRender() {
@@ -197,80 +217,84 @@ protected:
     }
 
     void buildSpeed() {
-        addSectionTitle("Speed");
         auto& L = Loom::get();
-        float y = H - 90.f;
-        addToggle("TPS bypass", y, L.tpsEnabled, [](bool v) { Loom::get().tpsEnabled = v; });
-        addNumber("TPS", contentLeft() + 190.f, y, fmt::format("{:g}", L.tps), [](std::string const& s) {
+        constexpr float tx = 226.f, ix = 292.f;
+        float y = 146.f;
+        auto row = [&](char const* text, float yy) { addLabel(m_content, text, "bigFont.fnt", 0.4f, {14.f, yy}); };
+
+        row("TPS bypass", y);
+        toggleAt(tx, y, L.tpsEnabled, [](bool v) { Loom::get().tpsEnabled = v; });
+        numberBox(ix, y, 70.f, fmt::format("{:g}", L.tps), [](std::string const& s) {
             if (auto v = numFromString(s)) if (*v >= 1.f) Loom::get().tps = *v;
         });
-        y -= 34.f;
-        addToggle("Speedhack", y, L.speedEnabled, [](bool v) {
+        y -= 30.f;
+        row("Speedhack", y);
+        toggleAt(tx, y, L.speedEnabled, [](bool v) {
             Loom::get().speedEnabled = v;
             Loom::get().applySpeedToAudio();
         });
-        addNumber("Speed", contentLeft() + 190.f, y, fmt::format("{:g}", L.speed), [](std::string const& s) {
+        numberBox(ix, y, 70.f, fmt::format("{:g}", L.speed), [](std::string const& s) {
             if (auto v = numFromString(s)) if (*v > 0.f) {
                 Loom::get().speed = *v;
                 Loom::get().applySpeedToAudio();
             }
         });
-        y -= 34.f;
-        addToggle("Frame stepper (V / C)", y, L.frameStepper, [](bool v) {
-            Loom::get().frameStepper = v;
-            Loom::get().stepRequested = false;
-        });
-        y -= 34.f;
-        addToggle("Ignore real input in replay", y, L.ignoreInput, [](bool v) { Loom::get().ignoreInput = v; });
-        y -= 34.f;
-        addToggle("Fixed RNG seed", y, L.fixedSeed, [](bool v) { Loom::get().fixedSeed = v; });
-        addNumber("Seed", contentLeft() + 190.f, y, std::to_string(L.seedValue), [](std::string const& s) {
+        y -= 30.f;
+        row("Fixed RNG seed", y);
+        toggleAt(tx, y, L.fixedSeed, [](bool v) { Loom::get().fixedSeed = v; });
+        numberBox(ix, y, 70.f, std::to_string(L.seedValue), [](std::string const& s) {
             // Parsed as an integer: a float would lose digits on long seeds.
             if (!s.empty()) Loom::get().seedValue = std::strtoull(s.c_str(), nullptr, 10);
         }, CommonFilter::Uint);
+        y -= 30.f;
+        row("Frame stepper (V / C)", y);
+        toggleAt(tx, y, L.frameStepper, [](bool v) {
+            Loom::get().frameStepper = v;
+            Loom::get().stepRequested = false;
+        });
+        y -= 30.f;
+        row("Ignore real input in replay", y);
+        toggleAt(tx, y, L.ignoreInput, [](bool v) { Loom::get().ignoreInput = v; });
     }
 
     void buildHacks() {
-        addSectionTitle("Hacks");
         auto& L = Loom::get();
-        float y = H - 84.f;
-        addToggle("Loom enabled", y, L.enabled, [](bool v) { Loom::get().enabled = v; });
-        y -= 28.f;
-        addToggle("Noclip", y, L.noclip, [](bool v) { Loom::get().noclip = v; });
-        y -= 28.f;
-        addToggle("Safe mode (no rewards with cheats)", y, L.safeMode, [](bool v) { Loom::get().safeMode = v; });
-        y -= 28.f;
-        addToggle("Show hitboxes", y, L.hitboxes, [](bool v) { Loom::get().hitboxes = v; });
-        y -= 28.f;
-        addToggle("Practice fix", y, L.practiceFix, [](bool v) { Loom::get().practiceFix = v; });
-        y -= 28.f;
-        addToggle("Frame fixes (record player state)", y, L.frameFixes, [](bool v) { Loom::get().frameFixes = v; });
+        float y = 146.f;
+        constexpr float step = 24.f;
+        checkRow("Loom enabled", y, L.enabled, [](bool v) { Loom::get().enabled = v; });
+        y -= step;
+        checkRow("Noclip", y, L.noclip, [](bool v) { Loom::get().noclip = v; });
+        y -= step;
+        checkRow("Safe mode (no rewards with cheats)", y, L.safeMode, [](bool v) { Loom::get().safeMode = v; });
+        y -= step;
+        checkRow("Show hitboxes", y, L.hitboxes, [](bool v) { Loom::get().hitboxes = v; });
+        y -= step;
+        checkRow("Practice fix", y, L.practiceFix, [](bool v) { Loom::get().practiceFix = v; });
+        y -= step;
+        checkRow("Frame fixes (record player state)", y, L.frameFixes, [](bool v) { Loom::get().frameFixes = v; });
     }
 
     void buildClicks() {
-        addSectionTitle("Clicks");
         auto& L = Loom::get();
-        float y = H - 90.f;
-        addToggle("Clickbot", y, L.clickbot, [](bool v) { Loom::get().clickbot = v; });
-        y -= 22.f;
-        auto* hint = CCLabelBMFont::create("Put .ogg/.mp3/.wav files in clicks/click and clicks/release", "chatFont.fnt");
-        hint->setScale(0.5f);
-        hint->setAnchorPoint({0.f, 0.5f});
-        hint->setPosition({contentLeft() + 28.f, y});
-        hint->setOpacity(150);
-        m_content->addChild(hint);
-        y -= 28.f;
-        addToggle("Autoclicker", y, L.autoclicker, [](bool v) { Loom::get().autoclicker = v; });
-        y -= 34.f;
-        addNumber("Hold", contentLeft() + 10.f, y, std::to_string(L.acHold), [](std::string const& s) {
+
+        checkRow("Clickbot", 144.f, L.clickbot, [](bool v) { Loom::get().clickbot = v; });
+        addLabel(m_content, "Put .ogg / .mp3 / .wav files in clicks/click and clicks/release", "chatFont.fnt", 0.5f,
+                 {46.f, 124.f}, {0.f, 0.5f}, GREY, 170);
+
+        divider(m_content, {14.f, 108.f}, CON_W - 28.f);
+
+        checkRow("Autoclicker", 90.f, L.autoclicker, [](bool v) { Loom::get().autoclicker = v; });
+        addLabel(m_content, "Hold", "bigFont.fnt", 0.4f, {46.f, 60.f});
+        numberBox(112.f, 60.f, 56.f, std::to_string(L.acHold), [](std::string const& s) {
             if (auto v = numFromString(s)) Loom::get().acHold = std::max(static_cast<int>(*v), 1);
         }, CommonFilter::Uint);
-        addNumber("Release", contentLeft() + 160.f, y, std::to_string(L.acRelease), [](std::string const& s) {
+        addLabel(m_content, "Release", "bigFont.fnt", 0.4f, {170.f, 60.f});
+        numberBox(256.f, 60.f, 56.f, std::to_string(L.acRelease), [](std::string const& s) {
             if (auto v = numFromString(s)) Loom::get().acRelease = std::max(static_cast<int>(*v), 1);
         }, CommonFilter::Uint);
-        y -= 30.f;
-        addToggle("Player 1", y, L.acP1, [](bool v) { Loom::get().acP1 = v; });
-        addToggle("Player 2", y - 28.f, L.acP2, [](bool v) { Loom::get().acP2 = v; });
+
+        checkRow("Player 1", 28.f, L.acP1, [](bool v) { Loom::get().acP1 = v; });
+        checkRow("Player 2", 28.f, L.acP2, [](bool v) { Loom::get().acP2 = v; }, 170.f);
     }
 
 public:

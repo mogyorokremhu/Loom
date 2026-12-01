@@ -24,6 +24,10 @@ protected:
         m_title->setColor({255, 190, 120});
         m_opts = renderer::loadOptions();
 
+        // Two dark panels: what to render, and what stays on screen.
+        panel(m_mainLayer, {14.f, 132.f}, {W - 28.f, 134.f}, 110);
+        panel(m_mainLayer, {14.f, 44.f}, {W - 28.f, 86.f}, 110);
+
         m_menu = CCMenu::create();
         m_menu->setPosition({0, 0});
         m_mainLayer->addChild(m_menu);

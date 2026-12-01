@@ -1,5 +1,13 @@
 # Loom Changelog
 
+## v0.6.0
+* New menu design in classic Geometry Dash style: a tab column on the left, a dark settings panel
+  with gold section titles, aligned toggle and input rows, and a status bar that shows the state
+  (red while recording, green while replaying) and the size of the loaded macro
+* Quick links (Keybinds, Folders, Discord) moved into the tab column
+* Lists (Load, Save, editor, cloud) use GD's alternating brown rows inside a dark frame
+* The Render popup groups its options into panels
+
 ## v0.5.0
 * RNG seed control: macros now store the random number generator seed of the attempt they were
   recorded in, and replays restore it, so random triggers play out the same way
