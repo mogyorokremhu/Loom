@@ -222,6 +222,12 @@ protected:
         });
         y -= 34.f;
         addToggle("Ignore real input in replay", y, L.ignoreInput, [](bool v) { Loom::get().ignoreInput = v; });
+        y -= 34.f;
+        addToggle("Fixed RNG seed", y, L.fixedSeed, [](bool v) { Loom::get().fixedSeed = v; });
+        addNumber("Seed", contentLeft() + 190.f, y, std::to_string(L.seedValue), [](std::string const& s) {
+            // Parsed as an integer: a float would lose digits on long seeds.
+            if (!s.empty()) Loom::get().seedValue = std::strtoull(s.c_str(), nullptr, 10);
+        }, CommonFilter::Uint);
     }
 
     void buildHacks() {

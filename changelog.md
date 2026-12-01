@@ -1,5 +1,13 @@
 # Loom Changelog
 
+## v0.5.0
+* RNG seed control: macros now store the random number generator seed of the attempt they were
+  recorded in, and replays restore it, so random triggers play out the same way
+* Checkpoints save and restore the RNG state, so retries in practice mode stay consistent
+* Optional fixed seed (Speed tab) to start every attempt with the same seed
+* The seed is logged at the start of each attempt (`[Loom] RNG seed ...`) to help check that a
+  replay matches the recording
+
 ## v0.4.0
 * The Render button now opens an options popup: resolution (presets or custom, aspect ratio is
   kept), FPS, and tick boxes for the progress bar and the percentage

@@ -95,6 +95,9 @@ namespace loom {
             w.fix(f.p1);
             if (f.hasP2) w.fix(f.p2);
         }
+        // Optional trailer (older readers, and the cloud server, simply ignore it).
+        w.put<uint8_t>(hasSeed ? 1 : 0);
+        w.put<uint64_t>(seed);
 
         return std::move(w.buf);
     }
@@ -156,6 +159,10 @@ namespace loom {
             m.fixes.push_back(f);
         }
         if (!r.ok) return Err("Macro file is truncated");
+        if (r.pos + 9 <= data.size()) {
+            m.hasSeed = r.get<uint8_t>() == 1;
+            m.seed = r.get<uint64_t>();
+        }
         if (m.tps < 1.f) m.tps = 240.f;
         return Ok(std::move(m));
     }

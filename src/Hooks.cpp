@@ -130,6 +130,8 @@ namespace {
         float rot[2] = {0, 0};
         double yVel[2] = {0, 0};
         double xVel[2] = {0, 0};
+        bool hasRng = false;
+        uint64_t rng = 0;
         static ExtraCheckpoint* create() {
             auto* r = new ExtraCheckpoint();
             r->autorelease();
@@ -244,8 +246,13 @@ class $modify(LoomPlayLayer, PlayLayer) {
 
     CheckpointObject* createCheckpoint() {
         auto* cp = PlayLayer::createCheckpoint();
-        if (cp && Loom::get().practiceFix) {
+        auto& Lc = Loom::get();
+        if (cp && (Lc.practiceFix || Lc.seedActive())) {
             auto* extra = ExtraCheckpoint::create();
+            if (Lc.seedActive()) {
+                extra->hasRng = true;
+                extra->rng = GameToolbox::getfast_srand();
+            }
             PlayerObject* players[2] = {m_player1, m_player2};
             for (int i = 0; i < 2; ++i) {
                 if (!players[i]) continue;
@@ -261,14 +268,20 @@ class $modify(LoomPlayLayer, PlayLayer) {
     void loadFromCheckpoint(CheckpointObject* cp) {
         PlayLayer::loadFromCheckpoint(cp);
         auto& L = Loom::get();
-        if (L.practiceFix && cp) {
+        if (cp) {
             if (auto* extra = typeinfo_cast<ExtraCheckpoint*>(cp->getUserObject("loom-extra"_spr))) {
-                PlayerObject* players[2] = {m_player1, m_player2};
-                for (int i = 0; i < 2; ++i) {
-                    if (!players[i]) continue;
-                    players[i]->setRotation(extra->rot[i]);
-                    players[i]->m_yVelocity = extra->yVel[i];
-                    players[i]->m_platformerXVelocity = extra->xVel[i];
+                // Put the RNG back to where it was when the checkpoint was made, so random
+                // triggers behave the same on every retry.
+                if (extra->hasRng && L.seedActive()) GameToolbox::fast_srand(extra->rng);
+
+                if (L.practiceFix) {
+                    PlayerObject* players[2] = {m_player1, m_player2};
+                    for (int i = 0; i < 2; ++i) {
+                        if (!players[i]) continue;
+                        players[i]->setRotation(extra->rot[i]);
+                        players[i]->m_yVelocity = extra->yVel[i];
+                        players[i]->m_platformerXVelocity = extra->xVel[i];
+                    }
                 }
             }
         }

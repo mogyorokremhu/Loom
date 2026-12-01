@@ -31,6 +31,8 @@ namespace loom {
         acP2 = m->getSavedValue<bool>("ac-p2", false);
         ignoreInput = m->getSavedValue<bool>("ignore-input", true);
         enabled = m->getSavedValue<bool>("enabled", true);
+        fixedSeed = m->getSavedValue<bool>("seed-fixed", false);
+        seedValue = static_cast<uint64_t>(m->getSavedValue<int64_t>("seed-value", 1));
         if (tps < 1.f) tps = 240.f;
         if (speed <= 0.f) speed = 1.f;
     }
@@ -54,6 +56,8 @@ namespace loom {
         m->setSavedValue("ac-p2", acP2);
         m->setSavedValue("ignore-input", ignoreInput);
         m->setSavedValue("enabled", enabled);
+        m->setSavedValue("seed-fixed", fixedSeed);
+        m->setSavedValue("seed-value", static_cast<int64_t>(seedValue));
     }
 
     // ---- derived values ---------------------------------------------------
@@ -82,6 +86,10 @@ namespace loom {
             || frameStepper;
     }
 
+    bool Loom::seedActive() const {
+        return enabled && (fixedSeed || state != State::Idle);
+    }
+
     bool Loom::blockRewards() const {
         return enabled && safeMode && completedWithCheats && PlayLayer::get();
     }
@@ -95,6 +103,7 @@ namespace loom {
     void Loom::startRecording() {
         state = State::Recording;
         macro.clear();
+        macro.hasSeed = false;
         macro.tps = effectiveTps();
         if (auto pl = PlayLayer::get()) {
             macro.levelId = pl->m_level->m_levelID;
@@ -154,7 +163,25 @@ namespace loom {
         } else if (state == State::Replaying) {
             replayIdx = macro.indexAt(resetFrame);
         }
-        if (resetFrame == 0) completedWithCheats = false;
+        if (resetFrame == 0) {
+            completedWithCheats = false;
+            applySeedAtStart();
+        }
+    }
+
+    // Called whenever an attempt starts from frame 0.
+    void Loom::applySeedAtStart() {
+        if (!enabled) return;
+        if (state == State::Replaying && macro.hasSeed) {
+            GameToolbox::fast_srand(macro.seed);
+        } else if (fixedSeed) {
+            GameToolbox::fast_srand(seedValue);
+        }
+        if (state == State::Recording) {
+            macro.hasSeed = true;
+            macro.seed = GameToolbox::getfast_srand();
+        }
+        if (seedActive()) log::info("[Loom] RNG seed at the start of the attempt: {}", GameToolbox::getfast_srand());
     }
 
     // ---- replay -----------------------------------------------------------------

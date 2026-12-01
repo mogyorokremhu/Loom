@@ -22,6 +22,7 @@
 | **Speedhack** | Scales game time (and music pitch). |
 | **Frame stepper** | Pause the simulation and advance one physics step at a time. |
 | **Frame fixes** | Stores player position / rotation / Y velocity at every click and restores it on replay to correct drift. |
+| **RNG seed** | Macros store the random seed of the recorded attempt and restore it on replay (and per checkpoint), so random triggers match. An optional fixed seed makes every attempt start the same. |
 | **Practice fix** | Saves extra player state (rotation, velocities) with each checkpoint. |
 | **Noclip + Safe mode** | Noclip with a death counter. Safe mode blocks stars, orbs, diamonds, completion and percentages whenever a level was finished with cheats (macro replay, noclip, TPS / speed changes, autoclicker, frame stepper). |
 | **Hitboxes** | Toggle the game's hitbox display. |
@@ -35,7 +36,7 @@
 
 ### Not implemented (yet)
 
-Trajectory preview, RNG seed control, `.gdr` import / export, lock-delta, song triggers and
+Trajectory preview, `.gdr` import / export, lock-delta, song triggers and
 start positions in render audio. PRs welcome.
 
 ## Usage

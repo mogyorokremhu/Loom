@@ -55,6 +55,10 @@ namespace loom {
         bool platformer = false;
         std::vector<Action> actions;
         std::vector<Fix> fixes;
+        // Random number generator state at frame 0. Restored when the macro is replayed so random
+        // triggers play out the same way as when it was recorded.
+        bool hasSeed = false;
+        uint64_t seed = 0;
 
         void clear();
         bool empty() const { return actions.empty(); }
@@ -109,6 +113,8 @@ namespace loom {
         bool acP2 = false;
         bool ignoreInput = true; // block real inputs while replaying
         bool enabled = true;     // master switch: when off every Loom feature is bypassed
+        bool fixedSeed = false;  // always start attempts with `seedValue` as the RNG seed
+        uint64_t seedValue = 1;
 
         void restore();
         void persist() const;
@@ -121,6 +127,8 @@ namespace loom {
         // True once a level was completed with cheats and Safe mode is on:
         // all rewards (stars, orbs, completion, percentages) are blocked.
         bool blockRewards() const;
+        // RNG control is on: a fixed seed is chosen, or a macro is being recorded / replayed.
+        bool seedActive() const;
 
         void startRecording();
         void startReplaying();
@@ -131,6 +139,7 @@ namespace loom {
 
         // Hook helpers (called from game hooks)
         void onLevelReset(uint32_t resetFrame);
+        void applySeedAtStart();
         void runReplay(GJBaseGameLayer* layer);
         void runAutoclicker(GJBaseGameLayer* layer);
         void recordAction(GJBaseGameLayer* layer, uint8_t button, bool down, bool p2);
