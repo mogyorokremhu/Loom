@@ -44,7 +44,7 @@ protected:
         Preset presets[] = {{"Window", 0, 0}, {"720p", 1280, 720}, {"1080p", 1920, 1080}, {"1440p", 2560, 1440}, {"4K", 3840, 2160}};
         float x = 62.f;
         for (auto const& p : presets) {
-            auto* b = btn(p.name, 0.42f, [this, p](auto) {
+            auto* b = gdButton(p.name, 70, 0.45f, [this, p](auto) {
                 m_width->setString(p.w > 0 ? std::to_string(p.w) : "");
                 m_height->setString(p.h > 0 ? std::to_string(p.h) : "");
             });
@@ -62,12 +62,12 @@ protected:
         label("FPS", 24.f, H - 148.f);
         m_fps = input(110.f, std::to_string(m_opts.fps), "FPS", 160.f, H - 148.f);
         m_fps->setPosition({125.f, H - 148.f});
-        float fx = 215.f;
+        float fx = 205.f;
         for (int fps : {30, 60, 120, 240}) {
-            auto* b = btn(std::to_string(fps).c_str(), 0.42f, [this, fps](auto) { m_fps->setString(std::to_string(fps)); });
+            auto* b = gdButton(std::to_string(fps).c_str(), 50, 0.45f, [this, fps](auto) { m_fps->setString(std::to_string(fps)); });
             b->setPosition({fx, H - 148.f});
             m_menu->addChild(b);
-            fx += 62.f;
+            fx += 58.f;
         }
 
         // --- what stays on screen ---------------------------------------------
@@ -76,10 +76,10 @@ protected:
         toggle("Clean render: hide other GUI and disconnect Globed", H - 236.f, m_opts.clean, [this](bool v) { m_opts.clean = v; });
 
         // --- buttons ------------------------------------------------------------
-        auto* cancel = btn("Cancel", 0.55f, [this](auto) { this->onClose(nullptr); }, "GJ_button_06.png");
+        auto* cancel = gdButton("Cancel", 100, 0.6f, [this](auto) { this->onClose(nullptr); }, "GJ_button_06.png");
         cancel->setPosition({W / 2.f - 70.f, 26.f});
         m_menu->addChild(cancel);
-        auto* start = btn("Start render", 0.55f, [this](auto) { this->start(); }, "GJ_button_02.png");
+        auto* start = gdButton("Start render", 100, 0.55f, [this](auto) { this->start(); }, "GJ_button_01.png");
         start->setPosition({W / 2.f + 70.f, 26.f});
         m_menu->addChild(start);
         return true;

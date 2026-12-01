@@ -88,24 +88,24 @@ protected:
             // The open tab is the bright one, like a pressed button.
             auto* b = gdButton(names[i], 80, 0.55f, [this, i](auto) { this->showTab(i); },
                                i == m_tab ? "GJ_button_01.png" : "GJ_button_04.png");
-            b->setPosition({TAB_X + TAB_W / 2.f, TAB_Y + TAB_H - 26.f - 34.f * static_cast<float>(i)});
+            b->setPosition({TAB_X + TAB_W / 2.f, TAB_Y + TAB_H - 24.f - 30.f * static_cast<float>(i)});
             m_tabMenu->addChild(b);
         }
-        divider(m_tabMenu, {TAB_X + 10.f, TAB_Y + 100.f}, TAB_W - 20.f);
+        divider(m_tabMenu, {TAB_X + 10.f, TAB_Y + 94.f}, TAB_W - 20.f);
 
         auto link = [this](char const* text, float y, geode::Function<void(CCMenuItemSpriteExtra*)> cb) {
             auto* b = gdButton(text, 80, 0.42f, std::move(cb), "GJ_button_02.png");
             b->setPosition({TAB_X + TAB_W / 2.f, TAB_Y + y});
             m_tabMenu->addChild(b);
         };
-        link("Keybinds", 80.f, [](auto) { openSettingsPopup(Mod::get()); });
-        link("Folders", 52.f, [](auto) {
+        link("Keybinds", 70.f, [](auto) { openSettingsPopup(Mod::get()); });
+        link("Folders", 44.f, [](auto) {
             // Opens Loom's save folder, which holds macros/, renders/, autosave/ and clicks/.
             std::error_code ec;
             std::filesystem::create_directories(renderDir(), ec);
             file::openFolder(Mod::get()->getSaveDir());
         });
-        link("Discord", 24.f, [](auto) {
+        link("Discord", 18.f, [](auto) {
             createQuickPopup("Discord", "Open the Loom Discord server in your browser?", "Cancel", "Open", [](auto*, bool open) {
                 if (open) utils::web::openLinkInBrowser(DISCORD_URL);
             });
