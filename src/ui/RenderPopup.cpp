@@ -60,7 +60,7 @@ protected:
 
         // --- fps ----------------------------------------------------------------
         label("FPS", 24.f, H - 148.f);
-        m_fps = input(110.f, std::to_string(m_opts.fps), "FPS", 160.f, H - 148.f);
+        m_fps = input(90.f, std::to_string(m_opts.fps), "FPS", 160.f, H - 148.f);
         m_fps->setPosition({125.f, H - 148.f});
         float fx = 205.f;
         for (int fps : {30, 60, 120, 240}) {
