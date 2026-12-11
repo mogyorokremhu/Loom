@@ -102,6 +102,7 @@ class $modify(LoomBaseLayer, GJBaseGameLayer) {
         L.inStep = true;
         if (L.cheating()) L.completedWithCheats = true; // sticky for this attempt
         if (L.state == State::Replaying) L.runReplay(this);
+        else if (L.state == State::Recording) L.recordPeriodic(this);
         if (L.autoclicker && L.state != State::Replaying) L.runAutoclicker(this);
         GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
         L.inStep = false;

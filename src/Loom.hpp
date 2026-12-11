@@ -105,6 +105,8 @@ namespace loom {
         bool hitboxes = false;
         bool practiceFix = true;
         bool frameFixes = true;
+        int fixInterval = 8;   // record the player's state every N frames (0 = only on clicks)
+        int driftLogged = 0;   // how many replay corrections were logged in this attempt
         bool clickbot = false;
         bool autoclicker = false;
         int acHold = 1;
@@ -143,6 +145,7 @@ namespace loom {
         void runReplay(GJBaseGameLayer* layer);
         void runAutoclicker(GJBaseGameLayer* layer);
         void recordAction(GJBaseGameLayer* layer, uint8_t button, bool down, bool p2);
+        void recordPeriodic(GJBaseGameLayer* layer);
         void playClick(bool down);
         void applySpeedToAudio();
         void autosave();

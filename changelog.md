@@ -1,5 +1,13 @@
 # Loom Changelog
 
+## v0.6.2
+* Frame fixes now record the player's state every few frames (default every 8, adjustable in the
+  Hacks tab) instead of only on clicks, and replays correct the position on each of them. This keeps
+  replays on the recorded path, so the icon no longer drifts into walls between clicks
+* Replay corrections that are larger than a tiny amount are logged (`[Loom] replay drift at frame N`)
+  so the size of the drift can be checked
+* Macros recorded with older versions still work; they just have fewer corrections
+
 ## v0.6.1
 * Fix noclip dying every so often: the game's anti-cheat spike is now blocked and its damage
   check is skipped while noclip is on

@@ -272,6 +272,11 @@ protected:
         checkRow("Practice fix", y, L.practiceFix, [](bool v) { Loom::get().practiceFix = v; });
         y -= step;
         checkRow("Frame fixes (record player state)", y, L.frameFixes, [](bool v) { Loom::get().frameFixes = v; });
+        addLabel(m_content, "every", "bigFont.fnt", 0.34f, {262.f, y}, {0.f, 0.5f}, {190, 190, 190});
+        numberBox(316.f, y, 44.f, std::to_string(L.fixInterval), [](std::string const& s) {
+            if (!s.empty()) Loom::get().fixInterval = std::clamp(static_cast<int>(std::strtol(s.c_str(), nullptr, 10)), 0, 240);
+        }, CommonFilter::Uint);
+        addLabel(m_content, "frames", "bigFont.fnt", 0.34f, {342.f, y}, {1.f, 0.5f}, {190, 190, 190});
     }
 
     void buildClicks() {

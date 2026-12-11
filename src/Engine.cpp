@@ -23,6 +23,7 @@ namespace loom {
         hitboxes = m->getSavedValue<bool>("hitboxes", false);
         practiceFix = m->getSavedValue<bool>("practice-fix", true);
         frameFixes = m->getSavedValue<bool>("frame-fixes", true);
+        fixInterval = std::clamp(m->getSavedValue<int>("fix-interval", 8), 0, 240);
         clickbot = m->getSavedValue<bool>("clickbot", false);
         autoclicker = m->getSavedValue<bool>("autoclicker", false);
         acHold = m->getSavedValue<int>("ac-hold", 1);
@@ -48,6 +49,7 @@ namespace loom {
         m->setSavedValue("hitboxes", hitboxes);
         m->setSavedValue("practice-fix", practiceFix);
         m->setSavedValue("frame-fixes", frameFixes);
+        m->setSavedValue("fix-interval", fixInterval);
         m->setSavedValue("clickbot", clickbot);
         m->setSavedValue("autoclicker", autoclicker);
         m->setSavedValue("ac-hold", acHold);
@@ -164,6 +166,7 @@ namespace loom {
             replayIdx = macro.indexAt(resetFrame);
         }
         if (resetFrame == 0) {
+            driftLogged = 0;
             completedWithCheats = false;
             applySeedAtStart();
         }
@@ -204,21 +207,42 @@ namespace loom {
     }
 
     void Loom::runReplay(GJBaseGameLayer* layer) {
-        bool fixed = false;
+        // Pull the player back onto the recorded path. This runs on every recorded frame (not only
+        // on clicks), so small physics differences cannot build up and push the icon into walls.
+        if (frameFixes && !macro.fixes.empty()) {
+            auto it = std::lower_bound(macro.fixes.begin(), macro.fixes.end(), frame,
+                [](Fix const& f, uint32_t fr) { return f.frame < fr; });
+            if (it != macro.fixes.end() && it->frame == frame) {
+                if (driftLogged < 10 && layer->m_player1) {
+                    float dx = layer->m_player1->getPositionX() - it->p1.x;
+                    float dy = layer->m_player1->getPositionY() - it->p1.y;
+                    if (std::abs(dx) > 0.05f || std::abs(dy) > 0.05f) {
+                        ++driftLogged;
+                        log::info("[Loom] replay drift at frame {}: dx={:.3f} dy={:.3f}", frame, dx, dy);
+                    }
+                }
+                applyFix(layer->m_player1, it->p1);
+                if (it->hasP2) applyFix(layer->m_player2, it->p2);
+            }
+        }
         while (replayIdx < macro.actions.size() && macro.actions[replayIdx].frame <= frame) {
             auto const& a = macro.actions[replayIdx];
-            if (!fixed && frameFixes && a.frame == frame) {
-                fixed = true;
-                auto it = std::lower_bound(macro.fixes.begin(), macro.fixes.end(), frame,
-                    [](Fix const& f, uint32_t fr) { return f.frame < fr; });
-                if (it != macro.fixes.end() && it->frame == frame) {
-                    applyFix(layer->m_player1, it->p1);
-                    if (it->hasP2) applyFix(layer->m_player2, it->p2);
-                }
-            }
             layer->handleButton(a.down, a.button, !a.p2);
             ++replayIdx;
         }
+    }
+
+    // Stores the player's state every `fixInterval` frames while recording.
+    void Loom::recordPeriodic(GJBaseGameLayer* layer) {
+        if (!frameFixes || fixInterval <= 0 || frame % static_cast<uint32_t>(fixInterval) != 0) return;
+        if (!layer->m_player1 || layer->m_player1->m_isDead) return;
+        if (!macro.fixes.empty() && macro.fixes.back().frame >= frame) return; // already stored this frame
+        Fix fx;
+        fx.frame = frame;
+        fx.p1 = captureFix(layer->m_player1);
+        fx.hasP2 = layer->m_player2 && layer->m_player2->isVisible();
+        if (fx.hasP2) fx.p2 = captureFix(layer->m_player2);
+        macro.fixes.push_back(fx);
     }
 
     void Loom::recordAction(GJBaseGameLayer* layer, uint8_t button, bool down, bool p2) {
