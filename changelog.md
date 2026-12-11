@@ -1,5 +1,11 @@
 # Loom Changelog
 
+## v0.6.1
+* Fix noclip dying every so often: the game's anti-cheat spike is now blocked and its damage
+  check is skipped while noclip is on
+* Deaths during a replay are logged with the frame and the object id (`[Loom] player died during
+  the replay ...`) to help find desyncs
+
 ## v0.6.0
 * New menu design in classic Geometry Dash style: a tab column on the left, a dark settings panel
   with gold section titles, aligned toggle and input rows, and a status bar that shows the state

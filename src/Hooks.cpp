@@ -218,11 +218,26 @@ class $modify(LoomPlayLayer, PlayLayer) {
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
         auto& L = Loom::get();
-        if (L.enabled && L.noclip && object != m_anticheatSpike) {
+        if (L.enabled && L.noclip) {
+            // Everything is blocked, including the game's hidden "anti-cheat spike" (see below).
             ++L.noclipDeaths;
             return;
         }
+        if (L.state == State::Replaying) {
+            // Helps to find out why a replay died: where, and on what.
+            log::info("[Loom] player died during the replay at frame {} (object id {})",
+                m_gameState.m_currentProgress, object ? static_cast<int>(object->m_objectID) : -1);
+        }
         PlayLayer::destroyPlayer(player, object);
+    }
+
+    // The game notices when damage was taken but the player did not die (noclip) and then
+    // spawns a hidden spike that kills the player a little later. With noclip on, that check
+    // is skipped, otherwise you would randomly die and respawn.
+    void updateVerifyDamage() {
+        auto& L = Loom::get();
+        if (L.enabled && L.noclip) return;
+        PlayLayer::updateVerifyDamage();
     }
 
     void levelComplete() {
